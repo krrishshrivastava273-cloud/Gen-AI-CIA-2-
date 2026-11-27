@@ -5,9 +5,11 @@
 
 # Environment variables & secrets (CRITICAL: NEVER COMMIT SECRETS)
 .env
+.env*
+*.env
 .env.local
 .env.*.local
-*.env
+*.zip
 
 # Python / Virtual Environment
 venv/
