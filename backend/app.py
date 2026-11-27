@@ -1,8 +1,14 @@
 import uuid
+import logging
 from flask import Flask, request, jsonify
 from flask_cors import CORS
+from google.genai.errors import APIError
 from config import Config
 from validators import validate_analyze_request
+from gemini_service import analyze_code_with_gemini
+
+# Configure minimal backend logging without leaking secrets
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 
 def create_app():
     """Application factory for the Code Optimiser Flask backend."""
@@ -29,14 +35,14 @@ def create_app():
         }), 200
 
     # -------------------------------------------------------------------------
-    # Analysis Endpoint (Phase 3: Validated Placeholder)
+    # Analysis Endpoint (Phase 4: Gemini AI Integration)
     # -------------------------------------------------------------------------
     @app.route('/api/analyze', methods=['POST'])
     def analyze_code_endpoint():
         """
         Receives code and language from the frontend website,
-        validates input rules, and returns structured analysis.
-        (In Phase 3, returns a validated mock response; Gemini connects in Phase 4).
+        validates input rules, calls Google's Gemini API for code analysis,
+        and returns structured JSON with Big-O complexities and optimizations.
         """
         data = request.get_json(silent=True)
         if data is None:
@@ -48,7 +54,7 @@ def create_app():
                 }
             }), 400
 
-        # Validate code and language
+        # 1. Validate code and language
         is_valid, error_resp, status_code = validate_analyze_request(data)
         if not is_valid:
             return jsonify(error_resp), status_code
@@ -57,48 +63,69 @@ def create_app():
         code = data['code']
         analysis_id = str(uuid.uuid4())[:8]
 
-        # Phase 3 temporary mock response matching Blueprint Section 7 schema
-        mock_result = {
-            "summary": f"Phase 3 verification: Backend successfully validated your {language.upper()} snippet ({len(code)} characters).",
-            "time_complexity": {
-                "notation": "O(n²)",
-                "reasoning": "Detected nested iterations over the collection. In Phase 4, Gemini AI will compute exact Big-O derivation."
-            },
-            "space_complexity": {
-                "notation": "O(1)",
-                "reasoning": "Standard auxiliary space. Evaluated on the Flask backend validator."
-            },
-            "inefficiencies": [
-                "Nested loop traversal results in quadratic comparison steps.",
-                "High execution time on large datasets."
-            ],
-            "optimized_code": f"# [Backend Phase 3 Validated Sample]\n# Gemini AI integration will generate real-time optimizations in Phase 4.\n\ndef optimized_{language}_solution(data):\n    # Replaced quadratic comparisons with O(1) hash lookups\n    seen = set()\n    for item in data:\n        if item in seen:\n            return True\n        seen.add(item)\n    return False",
-            "optimized_time_complexity": {
-                "notation": "O(n)",
-                "reasoning": "Linear traversal with hash set lookup."
-            },
-            "optimized_space_complexity": {
-                "notation": "O(n)",
-                "reasoning": "Auxiliary hash set stores elements."
-            },
-            "optimization_explanation": [
-                "Flask backend successfully received, parsed, and validated the payload.",
-                "Input length is within the 8,000 character limit.",
-                "Gemini AI prompt pipeline will connect to this endpoint in Phase 4."
-            ],
-            "already_optimal": False,
-            "assumptions": ["Payload validated according to Blueprint specifications."],
-            "confidence": "high"
-        }
+        # 2. Call Gemini Service
+        try:
+            logging.info(f"Analyzing {language} code snippet ({len(code)} chars)...")
+            result = analyze_code_with_gemini(language, code)
 
-        return jsonify({
-            "success": True,
-            "analysis_id": analysis_id,
-            "language": language,
-            "phase": "Phase 3 (Backend Validation Verified)",
-            "result": mock_result,
-            "disclaimer": "AI-generated complexity analysis may be an estimate and should be verified, especially for complex code."
-        }), 200
+            return jsonify({
+                "success": True,
+                "analysis_id": analysis_id,
+                "language": language,
+                "result": result,
+                "disclaimer": result.get(
+                    "disclaimer",
+                    "AI-generated complexity analysis may be an estimate and should be verified, especially for complex code."
+                )
+            }), 200
+
+        except ValueError as ve:
+            err_msg = str(ve)
+            logging.warning(f"Validation or parsing error: {err_msg}")
+            if "Gemini API key is not configured" in err_msg:
+                return jsonify({
+                    "success": False,
+                    "error": {
+                        "code": "CONFIG_ERROR",
+                        "message": "Gemini API key is not configured on the backend server. Please check backend/.env."
+                    }
+                }), 500
+            return jsonify({
+                "success": False,
+                "error": {
+                    "code": "UNPROCESSABLE_ENTITY",
+                    "message": f"AI output could not be validated: {err_msg}"
+                }
+            }), 422
+
+        except APIError as api_err:
+            status = getattr(api_err, 'code', 502)
+            logging.error(f"Gemini API returned error code {status}")
+            if status == 429:
+                return jsonify({
+                    "success": False,
+                    "error": {
+                        "code": "RATE_LIMIT_EXCEEDED",
+                        "message": "Gemini API free-tier rate limit reached. Please wait a minute before submitting again."
+                    }
+                }), 429
+            return jsonify({
+                "success": False,
+                "error": {
+                    "code": "AI_SERVICE_UNAVAILABLE",
+                    "message": "Gemini AI service encountered an error while processing the request. Please try again later."
+                }
+            }), 502
+
+        except Exception as exc:
+            logging.error(f"Unexpected error in analyze endpoint: {type(exc).__name__}")
+            return jsonify({
+                "success": False,
+                "error": {
+                    "code": "INTERNAL_SERVER_ERROR",
+                    "message": "An unexpected error occurred while analyzing the code."
+                }
+            }), 500
 
     # -------------------------------------------------------------------------
     # Standard Error Handlers
