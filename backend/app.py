@@ -128,10 +128,16 @@ def create_app():
     app = Flask(__name__)
     app.config.from_object(Config)
 
-    # Enable Cross-Origin Resource Sharing (CORS) for the frontend origin
+    # Enable Cross-Origin Resource Sharing (CORS) for local and deployed frontend origins
     CORS(
         app,
-        resources={r"/api/*": {"origins": Config.get_allowed_origins()}},
+        resources={
+            r"/api/*": {
+                "origins": Config.get_allowed_origins(),
+                "methods": ["GET", "POST", "DELETE", "OPTIONS"],
+                "allow_headers": ["Content-Type", "X-API-Key", "Authorization"]
+            }
+        },
         supports_credentials=True
     )
 

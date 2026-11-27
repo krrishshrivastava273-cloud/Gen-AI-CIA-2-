@@ -1,8 +1,8 @@
 /**
  * Frontend API Service
- * Communicates with the live Flask backend at http://localhost:5000.
+ * Communicates with the live Flask backend at http://localhost:5001.
  *
- * In Phase 3, this service directly calls the Flask backend.
+ * This service directly calls the Flask backend.
  * If the backend is not running or returns an error, it throws a clear descriptive
  * error so the user is accurately notified on screen.
  */
@@ -30,7 +30,7 @@ export async function checkBackendHealth() {
 export async function analyzeCode(language, code) {
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10000); // 10s timeout
+    const timeoutId = setTimeout(() => controller.abort(), 25000); // 25s timeout for AI analysis
 
     const response = await fetch(`${API_BASE_URL}/api/analyze`, {
       method: 'POST',

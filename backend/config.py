@@ -18,8 +18,7 @@ class Config:
     GEMINI_MODEL = os.getenv('GEMINI_MODEL', 'gemini-3.5-flash-lite')
 
     # Security: Allowed CORS origins for frontend requests
-    # In development: http://localhost:5173
-    ALLOWED_ORIGIN = os.getenv('ALLOWED_ORIGIN', 'http://localhost:5173')
+    ALLOWED_ORIGIN = os.getenv('ALLOWED_ORIGIN', 'http://localhost:5173,http://localhost:5174')
 
     # API Keys for external endpoints
     API_KEYS_RAW = os.getenv('API_KEYS', 'client_demo:key_demo_secret123')
@@ -41,11 +40,17 @@ class Config:
         origins = set()
         raw = os.getenv('ALLOWED_ORIGIN', '')
         if raw:
+            # Defensive clean-up in case of duplicated key prefix
+            if 'ALLOWED_ORIGIN=' in raw:
+                raw = raw.replace('ALLOWED_ORIGIN=', '')
             for item in raw.split(','):
                 item = item.strip()
                 if item:
                     origins.add(item)
-        # Always allow standard local development origins
-        origins.add("http://localhost:5173")
-        origins.add("http://127.0.0.1:5173")
+
+        # Standard local development origins on common Vite development ports
+        for port in ('5173', '5174', '5175'):
+            origins.add(f"http://localhost:{port}")
+            origins.add(f"http://127.0.0.1:{port}")
+
         return list(origins)
