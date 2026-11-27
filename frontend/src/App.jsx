@@ -79,13 +79,6 @@ function App() {
           />
         )}
       </main>
-
-      {/* Footer */}
-      <footer className="app-footer">
-        <p className="footer-sub">
-          College Submission • Built with React, Vite & Python Flask
-        </p>
-      </footer>
     </div>
   );
 }
