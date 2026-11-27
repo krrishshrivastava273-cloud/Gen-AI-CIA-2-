@@ -4,7 +4,7 @@ import hmac
 import hashlib
 from unittest.mock import patch, MagicMock
 from app import create_app
-from webhooks import WEBHOOKS_FILE, generate_signature
+from webhooks import get_webhooks_file, generate_signature
 
 class WebhookIntegrationTestCase(unittest.TestCase):
     def setUp(self):
@@ -17,12 +17,12 @@ class WebhookIntegrationTestCase(unittest.TestCase):
             'X-API-Key': self.api_key
         }
         # Clean up webhooks file before test
-        if WEBHOOKS_FILE.exists():
-            WEBHOOKS_FILE.unlink()
+        if get_webhooks_file().exists():
+            get_webhooks_file().unlink()
 
     def tearDown(self):
-        if WEBHOOKS_FILE.exists():
-            WEBHOOKS_FILE.unlink()
+        if get_webhooks_file().exists():
+            get_webhooks_file().unlink()
 
     def test_01_webhook_requires_auth(self):
         """Endpoints under /api/v1/webhooks must reject requests without X-API-Key."""

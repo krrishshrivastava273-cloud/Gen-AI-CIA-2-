@@ -34,21 +34,28 @@ class Config:
     @classmethod
     def get_allowed_origins(cls):
         """
-        Returns a list of allowed CORS origins.
-        Parses comma-separated origins from ALLOWED_ORIGIN and always preserves localhost.
+        Returns the CORS allowed origins.
+        - If ALLOWED_ORIGIN is exactly '*', returns the string '*' (allow all — no credentials).
+        - Otherwise, parses comma-separated origins and always adds localhost dev ports.
         """
-        origins = set()
         raw = os.getenv('ALLOWED_ORIGIN', '')
+        # Defensive clean-up in case of duplicated key prefix (e.g. from a mis-typed .env)
+        if 'ALLOWED_ORIGIN=' in raw:
+            raw = raw.replace('ALLOWED_ORIGIN=', '')
+        raw = raw.strip()
+
+        # Wildcard: allow any origin (note: browser will block credentials with *)
+        if raw == '*':
+            return '*'
+
+        origins = set()
         if raw:
-            # Defensive clean-up in case of duplicated key prefix
-            if 'ALLOWED_ORIGIN=' in raw:
-                raw = raw.replace('ALLOWED_ORIGIN=', '')
             for item in raw.split(','):
                 item = item.strip()
                 if item:
                     origins.add(item)
 
-        # Standard local development origins on common Vite development ports
+        # Always include standard local development origins on common Vite ports
         for port in ('5173', '5174', '5175'):
             origins.add(f"http://localhost:{port}")
             origins.add(f"http://127.0.0.1:{port}")

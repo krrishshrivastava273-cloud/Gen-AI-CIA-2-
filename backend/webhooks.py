@@ -10,29 +10,49 @@ from pathlib import Path
 from urllib.parse import urlparse
 import requests
 
-DATA_DIR = Path(__file__).resolve().parent / 'data'
-DATA_DIR.mkdir(exist_ok=True)
-WEBHOOKS_FILE = DATA_DIR / 'webhooks.json'
-
 logger = logging.getLogger(__name__)
+
+def _get_webhooks_file() -> Path:
+    """
+    Returns the path to webhooks.json.
+    On Vercel the project directory is read-only, so we use /tmp instead.
+    Locally we keep using backend/data/ so nothing changes for development.
+    The directory is NOT created here — it is created lazily only when writing.
+    """
+    if os.environ.get('VERCEL'):
+        return Path('/tmp/data/webhooks.json')
+    return Path(__file__).resolve().parent / 'data' / 'webhooks.json'
+
+# Public alias used by tests to locate the storage file for cleanup
+get_webhooks_file = _get_webhooks_file
 
 SUPPORTED_EVENTS = ['analysis.completed', 'test.ping']
 
 def _load_webhooks():
-    """Loads webhooks from local JSON storage."""
-    if not WEBHOOKS_FILE.exists():
+    """Loads webhooks from JSON storage. Returns empty dict if file is missing, empty, or unreadable."""
+    webhooks_file = _get_webhooks_file()
+    if not webhooks_file.exists():
         return {}
     try:
-        with open(WEBHOOKS_FILE, 'r', encoding='utf-8') as f:
-            return json.load(f)
+        with open(webhooks_file, 'r', encoding='utf-8') as f:
+            content = f.read().strip()
+            if not content:
+                return {}
+            return json.loads(content)
     except Exception as e:
         logger.error(f"Failed to read webhooks file: {e}")
         return {}
 
 def _save_webhooks(data):
-    """Saves webhooks dictionary to local JSON storage."""
+    """
+    Saves webhooks dictionary to JSON storage.
+    Creates the directory lazily here (not at import time) so Vercel's
+    read-only /var/task is never touched — only /tmp is written to.
+    """
+    webhooks_file = _get_webhooks_file()
     try:
-        with open(WEBHOOKS_FILE, 'w', encoding='utf-8') as f:
+        webhooks_file.parent.mkdir(parents=True, exist_ok=True)
+        with open(webhooks_file, 'w', encoding='utf-8') as f:
             json.dump(data, f, indent=2)
     except Exception as e:
         logger.error(f"Failed to save webhooks file: {e}")
