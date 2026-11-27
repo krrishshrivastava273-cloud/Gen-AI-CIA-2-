@@ -131,7 +131,7 @@ def create_app():
     # Enable Cross-Origin Resource Sharing (CORS) for the frontend origin
     CORS(
         app,
-        resources={r"/api/*": {"origins": [Config.ALLOWED_ORIGIN, "http://localhost:5173", "http://127.0.0.1:5173"]}},
+        resources={r"/api/*": {"origins": Config.get_allowed_origins()}},
         supports_credentials=True
     )
 

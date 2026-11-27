@@ -13,21 +13,39 @@ else:
 
 class Config:
     """Application configuration loaded from environment variables."""
-    # Gemini AI Settings (Used in Phase 4)
+    # Gemini AI Settings
     GEMINI_API_KEY = os.getenv('GEMINI_API_KEY', '')
-    GEMINI_MODEL = os.getenv('GEMINI_MODEL', 'gemini-2.5-flash')
+    GEMINI_MODEL = os.getenv('GEMINI_MODEL', 'gemini-3.5-flash-lite')
 
     # Security: Allowed CORS origins for frontend requests
     # In development: http://localhost:5173
     ALLOWED_ORIGIN = os.getenv('ALLOWED_ORIGIN', 'http://localhost:5173')
 
-    # API Keys for external endpoints (Used in Phase 8)
+    # API Keys for external endpoints
     API_KEYS_RAW = os.getenv('API_KEYS', 'client_demo:key_demo_secret123')
 
     # Constraints
     MAX_CODE_CHARS = int(os.getenv('MAX_CODE_CHARS', 8000))
-    PORT = int(os.getenv('PORT', 5000))
-    DEBUG = os.getenv('FLASK_DEBUG', 'True').lower() in ('true', '1', 't')
+    PORT = int(os.getenv('PORT', 5001))
+    DEBUG = os.getenv('FLASK_DEBUG', 'False').lower() in ('true', '1', 't')
 
     # Supported programming languages
     SUPPORTED_LANGUAGES = ['python', 'javascript', 'java', 'cpp', 'c']
+
+    @classmethod
+    def get_allowed_origins(cls):
+        """
+        Returns a list of allowed CORS origins.
+        Parses comma-separated origins from ALLOWED_ORIGIN and always preserves localhost.
+        """
+        origins = set()
+        raw = os.getenv('ALLOWED_ORIGIN', '')
+        if raw:
+            for item in raw.split(','):
+                item = item.strip()
+                if item:
+                    origins.add(item)
+        # Always allow standard local development origins
+        origins.add("http://localhost:5173")
+        origins.add("http://127.0.0.1:5173")
+        return list(origins)
