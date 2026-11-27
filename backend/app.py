@@ -1,12 +1,18 @@
 import uuid
 import logging
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, g
 from flask_cors import CORS
 from google.genai.errors import APIError
 from config import Config
 from validators import validate_analyze_request
 from gemini_service import analyze_code_with_gemini
 from auth import require_api_key
+from webhooks import (
+    register_webhook,
+    list_webhooks,
+    delete_webhook,
+    dispatch_webhook_event
+)
 
 # Configure minimal backend logging without leaking secrets
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -40,6 +46,23 @@ def handle_code_analysis(data, endpoint_label="website"):
     try:
         logging.info(f"[{endpoint_label}] Analyzing {language} code snippet ({len(code)} chars)...")
         result = analyze_code_with_gemini(language, code)
+
+        # 3. If external API (/api/v1/analyze), fire registered webhooks asynchronously
+        if endpoint_label == "v1-api":
+            client_name = getattr(g, 'client_name', None)
+            try:
+                event_payload = {
+                    "analysis_id": analysis_id,
+                    "language": language,
+                    "summary": result.get("summary", ""),
+                    "time_complexity": result.get("time_complexity", {}).get("notation", "N/A"),
+                    "space_complexity": result.get("space_complexity", {}).get("notation", "N/A"),
+                    "optimized_time_complexity": result.get("optimized_time_complexity", {}).get("notation", "N/A"),
+                    "already_optimal": result.get("already_optimal", False)
+                }
+                dispatch_webhook_event("analysis.completed", event_payload, client_name=client_name)
+            except Exception as wh_err:
+                logging.warning(f"Webhook dispatch encountered non-fatal error: {wh_err}")
 
         return jsonify({
             "success": True,
@@ -141,10 +164,103 @@ def create_app():
     def analyze_code_v1():
         """
         Versioned REST API endpoint for external applications.
-        Allows other applications to programmatically analyze and optimize code.
+        Protected by X-API-Key. Automatically triggers webhooks upon completion.
         """
         data = request.get_json(silent=True)
         return handle_code_analysis(data, endpoint_label="v1-api")
+
+    # -------------------------------------------------------------------------
+    # Webhook Management Endpoints (/api/v1/webhooks)
+    # -------------------------------------------------------------------------
+    @app.route('/api/v1/webhooks', methods=['POST'])
+    @require_api_key
+    def register_webhook_endpoint():
+        """
+        Registers a webhook URL for the authenticated client.
+        Body: { "url": "https://...", "events": ["analysis.completed"] }
+        """
+        data = request.get_json(silent=True)
+        if not data or not isinstance(data, dict):
+            return jsonify({
+                "success": False,
+                "error": {
+                    "code": "INVALID_JSON",
+                    "message": "Request body must be a valid JSON object."
+                }
+            }), 400
+
+        url = data.get('url')
+        if not url:
+            return jsonify({
+                "success": False,
+                "error": {
+                    "code": "MISSING_URL",
+                    "message": "Field 'url' is required."
+                }
+            }), 400
+
+        events = data.get('events', ['analysis.completed'])
+        webhook_record, err_msg = register_webhook(g.client_name, url, events)
+
+        if err_msg:
+            return jsonify({
+                "success": False,
+                "error": {
+                    "code": "INVALID_WEBHOOK_URL",
+                    "message": err_msg
+                }
+            }), 400
+
+        return jsonify({
+            "success": True,
+            "message": "Webhook registered successfully.",
+            "webhook": webhook_record
+        }), 201
+
+    @app.route('/api/v1/webhooks', methods=['GET'])
+    @require_api_key
+    def list_webhooks_endpoint():
+        """Lists all registered webhooks for the authenticated client."""
+        client_hooks = list_webhooks(g.client_name)
+        return jsonify({
+            "success": True,
+            "count": len(client_hooks),
+            "webhooks": client_hooks
+        }), 200
+
+    @app.route('/api/v1/webhooks/<webhook_id>', methods=['DELETE'])
+    @require_api_key
+    def delete_webhook_endpoint(webhook_id):
+        """Removes a registered webhook by ID for the authenticated client."""
+        deleted = delete_webhook(g.client_name, webhook_id)
+        if not deleted:
+            return jsonify({
+                "success": False,
+                "error": {
+                    "code": "WEBHOOK_NOT_FOUND",
+                    "message": f"Webhook '{webhook_id}' not found or does not belong to you."
+                }
+            }), 404
+
+        return jsonify({
+            "success": True,
+            "message": f"Webhook '{webhook_id}' has been removed successfully."
+        }), 200
+
+    @app.route('/api/v1/webhooks/test', methods=['POST'])
+    @require_api_key
+    def test_webhook_endpoint():
+        """Dispatches an immediate 'test.ping' event to the client's registered webhooks."""
+        test_data = {
+            "message": "This is a test webhook event from Code Optimiser Assistant.",
+            "client": g.client_name
+        }
+        deliveries = dispatch_webhook_event("test.ping", test_data, client_name=g.client_name)
+        return jsonify({
+            "success": True,
+            "message": f"Test ping dispatched to {len(deliveries)} webhook target(s).",
+            "deliveries": deliveries
+        }), 200
 
     # -------------------------------------------------------------------------
     # Standard Error Handlers
