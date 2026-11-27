@@ -1,125 +1,194 @@
 # Code Optimisation & Complexity Explanation Assistant
-## API Documentation (BTIN337 Gen AI Applications, CIA-P)
+## REST API Documentation (BTIN337 Gen AI Applications, CIA-P)
 
-This document provides formal REST API documentation for the **Code Optimisation and Complexity Explanation Assistant**. It enables external applications, scripts, and developers to programmatically analyze source code, evaluate algorithmic complexity, receive AI-optimised implementations, and subscribe to real-time webhook event notifications.
-
----
-
-## 1. Base URL
-
-| Environment | Base URL |
-|---|---|
-| **Local Development** | `http://localhost:5001` |
-| **Production (Render)** | `https://code-optimiser-backend.onrender.com` |
-
-All requests must use `HTTPS` in production and send/receive payloads in **JSON** (`Content-Type: application/json`).
+This document provides complete, formal REST API documentation for the **Code Optimisation and Complexity Explanation Assistant**. It enables client applications, developer scripts, and external tools to programmatically analyze code, calculate Big-O algorithmic complexity, receive optimized implementations, and subscribe to webhook event dispatches.
 
 ---
 
-## 2. Authentication
+## 1. Environments & Base URLs
 
-External API endpoints (`/api/v1/*`) are protected using structured **API Key Authentication** to prevent unauthorized access and resource abuse.
+| Environment | Base URL | Protocol | Notes |
+|---|---|---|---|
+| **Production (Vercel)** | `https://code-optimiser-api.vercel.app` | HTTPS | Serverless Python 3.12 deployment |
+| **Local Development** | `http://localhost:5001` | HTTP | Local Flask server |
+
+All API payloads are sent and received as **JSON** with header `Content-Type: application/json`.
+
+---
+
+## 2. Authentication & Authorization
+
+All external `/api/v1/*` endpoints are protected by structured API-key authentication using the custom `X-API-Key` HTTP header.
 
 ### 2.1 Authentication Header
-Clients must include their assigned API key in the custom `X-API-Key` HTTP header:
-
 ```http
 X-API-Key: YOUR_API_KEY
 ```
 
-### 2.2 Security Architecture (Viva Note)
-- **Constant-Time Verification:** Keys are verified using `hmac.compare_digest` in `backend/auth.py` to prevent side-channel timing attacks.
-- **Frontend vs. External API Isolation:**
-  - The browser frontend uses `/api/analyze` (protected by strict CORS origin policies and character limits). Browser code cannot securely hold private secrets.
-  - External applications, CLI scripts, and server-to-server integrations call `/api/v1/analyze` and must supply an authorized `X-API-Key`.
-- **Credential Storage:** Keys are stored exclusively in `backend/.env` under `API_KEYS` and are strictly excluded from Git.
+### 2.2 Difference Between 401 and 403 (Viva Concept)
+- **HTTP 401 Unauthorized (`AUTH_KEY_MISSING`):** Returned when the client fails to provide the `X-API-Key` header entirely. The server cannot authenticate who the caller is.
+- **HTTP 403 Forbidden (`AUTH_KEY_INVALID`):** Returned when the `X-API-Key` header is present, but the key does not match any authorized client key. The server knows an attempt was made, but denies permission.
+
+### 2.3 Timing-Attack Resistance
+Authentication uses Python's `hmac.compare_digest` in `backend/auth.py`. This ensures constant-time execution, preventing side-channel attackers from deducing secret keys by measuring nanosecond comparison differences.
 
 ---
 
-## 3. API Endpoints Overview
+## 3. Endpoints Overview
 
-| Method | Endpoint | Authentication | Description |
+| Method | Endpoint | Auth Required | Description |
 |---|---|---|---|
-| `GET` | `/api/health` | None (Public) | Service health verification |
-| `POST` | `/api/analyze` | None (CORS Restricted) | Interactive analysis for the React frontend |
-| `POST` | `/api/v1/analyze` | `X-API-Key` | **Versioned analysis API (automatically fires webhooks)** |
-| `POST` | `/api/v1/webhooks` | `X-API-Key` | **Register a webhook URL** |
-| `GET` | `/api/v1/webhooks` | `X-API-Key` | **List registered webhooks** |
-| `DELETE` | `/api/v1/webhooks/<id>` | `X-API-Key` | **Remove a registered webhook** |
-| `POST` | `/api/v1/webhooks/test` | `X-API-Key` | **Dispatch a test event (`test.ping`)** |
+| `GET` | `/` | None | Root service metadata and link to API docs |
+| `GET` | `/api/health` | None | Health check probe |
+| `GET` | `/api/docs` | None | Self-describing list of all available endpoints |
+| `POST` | `/api/analyze` | None (CORS Restricted) | Analysis endpoint for the React web frontend |
+| `POST` | `/api/v1/analyze` | `X-API-Key` | Versioned external API analysis (auto-fires webhooks) |
+| `POST` | `/api/v1/webhooks` | `X-API-Key` | Register an HTTPS webhook listener URL |
+| `GET` | `/api/v1/webhooks` | `X-API-Key` | List all webhooks registered by the calling API key |
+| `DELETE` | `/api/v1/webhooks/<id>` | `X-API-Key` | Remove a registered webhook by ID |
+| `POST` | `/api/v1/webhooks/test` | `X-API-Key` | Trigger a test webhook dispatch (`webhook.test`) |
 
 ---
 
-## 4. Versioned Analysis Endpoint: `POST /api/v1/analyze`
+## 4. Response & Error Format
 
-### 4.1 Description
-Submits source code in a supported programming language to the assistant. The backend validates the code and invokes Google's Gemini API to compute mathematical Big-O bounds, identify bottlenecks, and generate optimized code.
+Every error returned by the API follows a standard structure:
 
-When analysis succeeds, the server **automatically dispatches** an `analysis.completed` event to any registered webhooks for the calling API key.
-
-### 4.2 Request Headers
-| Header | Value | Required | Description |
-|---|---|---|---|
-| `X-API-Key` | `YOUR_API_KEY` | **Yes** | Your assigned client authentication key |
-| `Content-Type` | `application/json` | **Yes** | Specifies that the payload is JSON |
-| `Accept` | `application/json` | Optional | Specifies expected JSON response |
-
-### 4.3 Request Body Schema
-The request body must be a JSON object containing the following fields:
-
-| Field | Type | Required | Constraints | Description |
-|---|---|---|---|---|
-| `language` | `string` | **Yes** | Must be one of: `python`, `javascript`, `java`, `cpp`, `c` | The programming language of the snippet |
-| `code` | `string` | **Yes** | Non-empty; Maximum 8,000 characters | The raw source code to analyze |
-
-#### Request Example (JSON)
 ```json
 {
-  "language": "python",
-  "code": "def has_duplicates(arr):\n    for i in range(len(arr)):\n        for j in range(i + 1, len(arr)):\n            if arr[i] == arr[j]:\n                return True\n    return False"
+  "success": false,
+  "error": {
+    "code": "ERROR_CODE_STRING",
+    "message": "Human-readable explanation of what went wrong."
+  }
+}
+```
+
+### 4.1 HTTP Status Codes Table
+
+| Code | Status | Meaning in this API |
+|---|---|---|
+| `200` | OK | Successful request (retrieval, analysis, deletion) |
+| `201` | Created | Successfully created a new webhook resource |
+| `400` | Bad Request | Missing body, empty code, invalid JSON, or unsupported language |
+| `401` | Unauthorized | Missing `X-API-Key` authentication header (`AUTH_KEY_MISSING`) |
+| `403` | Forbidden | Provided `X-API-Key` is invalid or unrecognized (`AUTH_KEY_INVALID`) |
+| `404` | Not Found | Route does not exist, or target webhook ID was not found |
+| `405` | Method Not Allowed | Wrong HTTP verb used on the endpoint (e.g. GET instead of POST) |
+| `413` | Payload Too Large | Submitted code exceeds the `MAX_CODE_CHARS` limit (default 8,000) |
+| `422` | Unprocessable Entity | AI output failed schema validation after automated retry |
+| `429` | Too Many Requests | Rate limit exceeded (or Gemini upstream quota exceeded) |
+| `500` | Internal Server Error | Unexpected server error or missing Gemini API key configuration |
+| `502` | Bad Gateway | Gemini AI upstream service is unavailable or timed out |
+
+---
+
+## 5. Endpoints Reference
+
+### 5.1 Root Information: `GET /`
+Returns service name, version, and location of API docs.
+```bash
+curl -X GET https://code-optimiser-api.vercel.app/
+```
+**Response (200 OK):**
+```json
+{
+  "service": "code-optimiser-backend",
+  "version": "1.0.0",
+  "status": "ok",
+  "docs": "/api/docs"
 }
 ```
 
 ---
 
-### 4.4 Successful Response (`200 OK`)
+### 5.2 Health Check: `GET /api/health`
+```bash
+curl -X GET https://code-optimiser-api.vercel.app/api/health
+```
+**Response (200 OK):**
+```json
+{
+  "service": "code-optimiser-backend",
+  "status": "ok",
+  "version": "1.0.0"
+}
+```
 
+---
+
+### 5.3 Interactive Documentation: `GET /api/docs`
+Returns a machine-readable array of all API routes, methods, authentication requirements, and purposes.
+```bash
+curl -X GET https://code-optimiser-api.vercel.app/api/docs
+```
+
+---
+
+### 5.4 Website Analysis: `POST /api/analyze`
+Used by the browser UI. Does not require an API key; protected by CORS restrictions.
+
+**Request:**
+```bash
+curl -X POST https://code-optimiser-api.vercel.app/api/analyze \
+  -H "Content-Type: application/json" \
+  -d '{
+    "language": "python",
+    "code": "def find_dup(arr):\n    return len(arr) != len(set(arr))"
+  }'
+```
+
+---
+
+### 5.5 Versioned Analysis: `POST /api/v1/analyze`
+Authenticated endpoint for external callers. Automatically dispatches an `analysis.completed` event to all registered webhooks for the calling client upon completion.
+
+**Request:**
+```bash
+curl -X POST https://code-optimiser-api.vercel.app/api/v1/analyze \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: YOUR_API_KEY" \
+  -d '{
+    "language": "python",
+    "code": "def bubble_sort(arr):\n    for i in range(len(arr)):\n        for j in range(len(arr)-i-1):\n            if arr[j] > arr[j+1]: arr[j], arr[j+1] = arr[j+1], arr[j]\n    return arr"
+  }'
+```
+
+**Response (200 OK):**
 ```json
 {
   "success": true,
-  "analysis_id": "8f1a2c3b",
+  "analysis_id": "a1b2c3d4",
   "language": "python",
-  "disclaimer": "AI-generated complexity analysis may be an estimate and should be verified, especially for complex code.",
+  "disclaimer": "AI-generated complexity analysis may be an estimate and should be verified, especially for complex or non-trivial code.",
   "result": {
-    "summary": "The function checks whether an array contains any duplicate elements by comparing every possible pair of elements.",
+    "summary": "Sorts a list in ascending order using the bubble sort algorithm.",
     "time_complexity": {
       "notation": "O(n^2)",
-      "reasoning": "Uses two nested loops comparing every pair. Outer loop runs n times and inner loop runs up to n times, giving n*(n-1)/2 comparisons."
+      "reasoning": "Nested loops each run up to n times, yielding quadratic comparisons."
     },
     "space_complexity": {
       "notation": "O(1)",
-      "reasoning": "Only scalar loop counter variables are maintained in memory; no auxiliary structures are allocated."
+      "reasoning": "Sorting is in-place with constant auxiliary variables."
     },
     "inefficiencies": [
-      "Using nested loops to compare every pair leads to quadratic O(n^2) runtime.",
-      "Redundant checks on elements that have already been compared."
+      "Inner loop continues even if no swaps occurred, doing unnecessary work."
     ],
-    "optimized_code": "def has_duplicates(arr):\n    seen = set()\n    for item in arr:\n        if item in seen:\n            return True\n        seen.add(item)\n    return False",
+    "optimized_code": "def bubble_sort(arr):\n    n = len(arr)\n    for i in range(n):\n        swapped = False\n        for j in range(n - i - 1):\n            if arr[j] > arr[j + 1]:\n                arr[j], arr[j + 1] = arr[j + 1], arr[j]\n                swapped = True\n        if not swapped:\n            break\n    return arr",
     "optimized_time_complexity": {
       "notation": "O(n)",
-      "reasoning": "Single pass through array of size n with average O(1) hash set lookups and insertions."
+      "reasoning": "Early exit flag reduces best-case execution time to O(n)."
     },
     "optimized_space_complexity": {
-      "notation": "O(n)",
-      "reasoning": "A hash set is created to store up to n elements, trading auxiliary memory to reduce runtime."
+      "notation": "O(1)",
+      "reasoning": "Maintains constant in-place auxiliary space."
     },
     "optimization_explanation": [
-      "Replaced the quadratic nested loops with a single pass using a hash set.",
-      "Achieved a classic time-space trade-off: uses O(n) memory to reduce time from O(n^2) to O(n)."
+      "Added early-termination flag to stop passes once the list is sorted."
     ],
     "already_optimal": false,
     "assumptions": [
-      "Elements in the list are hashable."
+      "Input elements support standard comparison operator (>)."
     ],
     "confidence": "high"
   }
@@ -128,184 +197,146 @@ The request body must be a JSON object containing the following fields:
 
 ---
 
-## 5. Webhook System Architecture
+## 6. Webhooks System
 
-Webhooks enable **push notifications**: instead of polling the server repeatedly, external clients register a URL and receive instant HTTP POST notifications when an event occurs.
+Webhooks allow external applications to receive real-time HTTP POST notifications whenever an analysis completes.
 
-### 5.1 Webhook Management Endpoints
-
-#### 1. Register Webhook: `POST /api/v1/webhooks`
-- **Headers:** `X-API-Key: YOUR_API_KEY`, `Content-Type: application/json`
-- **Body:**
-  ```json
-  {
-    "url": "https://webhook.site/your-unique-uuid",
+### 6.1 Register a Webhook: `POST /api/v1/webhooks`
+```bash
+curl -X POST https://code-optimiser-api.vercel.app/api/v1/webhooks \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: YOUR_API_KEY" \
+  -d '{
+    "url": "https://webhook.site/YOUR-UUID",
     "events": ["analysis.completed"]
+  }'
+```
+**Response (201 Created):**
+```json
+{
+  "success": true,
+  "message": "Webhook registered successfully.",
+  "webhook": {
+    "id": "wh_a1b2c3d4",
+    "client_name": "client_demo",
+    "url": "https://webhook.site/YOUR-UUID",
+    "events": ["analysis.completed"],
+    "secret": "whsec_0123456789abcdef0123456789abcdef0123456789abcdef",
+    "created_at": "2026-11-27T09:30:00.000000+00:00"
   }
-  ```
-- **Response (`201 Created`):**
-  ```json
-  {
-    "success": true,
-    "message": "Webhook registered successfully.",
-    "webhook": {
-      "id": "wh_a1b2c3d4",
-      "client_name": "client_demo",
-      "url": "https://webhook.site/your-unique-uuid",
-      "events": ["analysis.completed"],
-      "secret": "whsec_9f8e7d6c5b4a3a2a1a0b...",
-      "created_at": "2026-11-27T04:20:00.000Z"
-    }
-  }
-  ```
-  *(Note: The `secret` is displayed upon creation so you can store it on your receiver server for HMAC signature verification).*
-
-#### 2. List Webhooks: `GET /api/v1/webhooks`
-- **Headers:** `X-API-Key: YOUR_API_KEY`
-- **Response (`200 OK`):**
-  ```json
-  {
-    "success": true,
-    "count": 1,
-    "webhooks": [
-      {
-        "id": "wh_a1b2c3d4",
-        "client_name": "client_demo",
-        "url": "https://webhook.site/your-unique-uuid",
-        "events": ["analysis.completed"],
-        "secret": "whsec_9f8e****************",
-        "created_at": "2026-11-27T04:20:00.000Z"
-      }
-    ]
-  }
-  ```
-
-#### 3. Delete Webhook: `DELETE /api/v1/webhooks/<id>`
-- **Headers:** `X-API-Key: YOUR_API_KEY`
-- **Response (`200 OK`):**
-  ```json
-  {
-    "success": true,
-    "message": "Webhook 'wh_a1b2c3d4' has been removed successfully."
-  }
-  ```
-
-#### 4. Test Webhook Ping: `POST /api/v1/webhooks/test`
-- **Headers:** `X-API-Key: YOUR_API_KEY`
-- **Response (`200 OK`):**
-  ```json
-  {
-    "success": true,
-    "message": "Test ping dispatched to 1 webhook target(s).",
-    "deliveries": [
-      {
-        "webhook_id": "wh_a1b2c3d4",
-        "url": "https://webhook.site/your-unique-uuid",
-        "status": "delivered",
-        "http_code": 200
-      }
-    ]
-  }
-  ```
+}
+```
+> **Security Note:** The `secret` is displayed **only once** upon creation. Store it securely to verify incoming payloads.
 
 ---
 
-### 5.2 Outgoing Webhook Event Payload
+### 6.2 List Webhooks: `GET /api/v1/webhooks`
+Returns all webhooks registered under the caller's API key. Secrets are masked.
+```bash
+curl -X GET https://code-optimiser-api.vercel.app/api/v1/webhooks \
+  -H "X-API-Key: YOUR_API_KEY"
+```
 
-When an analysis is completed, your registered webhook receives an `HTTP POST` request containing:
+---
 
-#### Headers:
-- `Content-Type: application/json`
-- `X-Webhook-Event: analysis.completed`
-- `X-Webhook-Id: wh_a1b2c3d4`
-- `X-Webhook-Signature: sha256=abcdef123456...`
+### 6.3 Delete Webhook: `DELETE /api/v1/webhooks/<id>`
+```bash
+curl -X DELETE https://code-optimiser-api.vercel.app/api/v1/webhooks/wh_a1b2c3d4 \
+  -H "X-API-Key: YOUR_API_KEY"
+```
 
-#### Payload (`analysis.completed`):
+---
+
+### 6.4 Test Webhook Dispatch: `POST /api/v1/webhooks/test`
+Dispatches a sample `webhook.test` event and returns immediate delivery metrics.
+```bash
+curl -X POST https://code-optimiser-api.vercel.app/api/v1/webhooks/test \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: YOUR_API_KEY" \
+  -d '{}'
+```
+
+---
+
+## 7. Webhook Delivery & Signature Verification
+
+When an event fires, the backend delivers an HTTP POST request to your URL.
+
+### 7.1 Delivery Headers
+```http
+POST /your-webhook-endpoint HTTP/1.1
+Host: your-domain.com
+Content-Type: application/json
+X-Webhook-Signature: sha256=4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945
+X-Webhook-Event: analysis.completed
+X-Webhook-Id: wh_a1b2c3d4
+User-Agent: CodeOptimiser-Webhook/1.0
+```
+
+### 7.2 Webhook Payload Structure
 ```json
 {
   "event": "analysis.completed",
-  "event_id": "evt_91f8a20e",
-  "timestamp": "2026-11-27T04:22:15.123456Z",
+  "event_id": "evt_9f8e7d6c",
+  "timestamp": "2026-11-27T09:30:15.123456+00:00",
   "data": {
-    "analysis_id": "8f1a2c3b",
+    "analysis_id": "a1b2c3d4",
     "language": "python",
-    "summary": "The function checks whether an array contains duplicates using nested loops.",
     "time_complexity": "O(n^2)",
-    "space_complexity": "O(1)",
-    "optimized_time_complexity": "O(n)",
-    "already_optimal": false
+    "optimized_time_complexity": "O(n)"
   }
 }
 ```
 
----
+### 7.3 Receiver Verification Code (Python)
+Receivers must verify the `X-Webhook-Signature` header to ensure the payload originated from this backend and was not tampered with in transit:
 
-### 5.3 HMAC-SHA256 Signature Verification
-
-To guarantee that incoming webhook requests originate from the Code Optimiser Assistant and were not tampered with, receivers must verify the `X-Webhook-Signature` header.
-
-#### Verification in Python
 ```python
 import hmac
 import hashlib
+from flask import Flask, request, abort
 
-def verify_webhook_signature(payload_bytes: bytes, signature_header: str, secret: str) -> bool:
-    """
-    Verifies that the incoming webhook payload matches the HMAC-SHA256 signature.
-    """
-    if not signature_header or not signature_header.startswith("sha256="):
-        return False
+app = Flask(__name__)
+WEBHOOK_SECRET = "whsec_YOUR_SECRET_FROM_REGISTRATION"
 
-    received_hash = signature_header.split("sha256=")[1]
-    expected_hash = hmac.new(secret.encode("utf-8"), payload_bytes, hashlib.sha256).hexdigest()
-    
-    # Constant-time comparison prevents timing attacks
-    return hmac.compare_digest(received_hash, expected_hash)
-```
+@app.route('/my-webhook-listener', methods=['POST'])
+def handle_webhook():
+    # 1. Get raw request body (must be exact bytes before any JSON decoding)
+    raw_body = request.get_data()
 
-#### Verification in Node.js / Express
-```javascript
-const crypto = require('crypto');
+    # 2. Get incoming signature header
+    signature_header = request.headers.get('X-Webhook-Signature', '')
+    if not signature_header.startswith('sha256='):
+        abort(400, "Missing or invalid signature header format")
 
-function verifyWebhook(req, secret) {
-  const signatureHeader = req.headers['x-webhook-signature'];
-  if (!signatureHeader || !signatureHeader.startsWith('sha256=')) return false;
+    received_sig = signature_header.split('sha256=')[1]
 
-  const receivedHash = signatureHeader.replace('sha256=', '');
-  const expectedHash = crypto
-    .createHmac('sha256', secret)
-    .update(req.rawBody)
-    .digest('hex');
+    # 3. Compute expected HMAC-SHA256 signature
+    expected_sig = hmac.new(
+        WEBHOOK_SECRET.encode('utf-8'),
+        raw_body,
+        hashlib.sha256
+    ).hexdigest()
 
-  return crypto.timingSafeEqual(Buffer.from(receivedHash), Buffer.from(expectedHash));
-}
+    # 4. Constant-time comparison
+    if not hmac.compare_digest(received_sig, expected_sig):
+        abort(403, "Invalid HMAC signature: payload rejected")
+
+    # 5. Process authenticated event
+    event = request.get_json()
+    print(f"Received verified event: {event.get('event')} (ID: {event.get('event_id')})")
+    return "OK", 200
+
+if __name__ == '__main__':
+    app.run(port=8000)
 ```
 
 ---
 
-### 5.4 Storage Architecture & Limitations (Viva Note)
-- **File-Based JSON Storage (`backend/data/webhooks.json`):**
-  Keeps the project lightweight and eliminates database setup (PostgreSQL/MongoDB) for college review.
-- **Limitation on Free-Tier Hosting (Render):**
-  Render free web services use ephemeral file systems. When the service sleeps or redeploys, files in local storage reset. For production deployment, you would replace JSON file storage with a managed database (e.g. SQLite, PostgreSQL). For faculty evaluation, register the webhook directly before testing.
+## 8. Security Controls & Protections
 
----
-
-## 6. How to Test Webhooks Live with `webhook.site`
-
-1. Open **[webhook.site](https://webhook.site)** in your browser. Copy your unique HTTPS URL (e.g., `https://webhook.site/1234abcd-...`).
-2. **Register the Webhook:**
-   ```bash
-   curl -X POST http://localhost:5001/api/v1/webhooks \
-     -H "Content-Type: application/json" \
-     -H "X-API-Key: key_demo_secret123" \
-     -d '{"url": "YOUR_WEBHOOK_SITE_URL", "events": ["analysis.completed"]}'
-   ```
-3. **Trigger an Analysis:**
-   ```bash
-   curl -X POST http://localhost:5001/api/v1/analyze \
-     -H "Content-Type: application/json" \
-     -H "X-API-Key: key_demo_secret123" \
-     -d '{"language": "python", "code": "def double(x): return x * 2"}'
-   ```
-4. Look at your **webhook.site** browser window. You will see the incoming POST request arrive live with the `X-Webhook-Signature` header and analysis details!
+1. **Prompt Injection Mitigation:** User code is treated strictly as passive string data encapsulated within explicit `<code>...</code>` delimiters. Gemini instructions mandate strict data treatment.
+2. **SSRF Guard:** Webhook registration permits HTTPS endpoints only (HTTP allowed for localhost during local development only). Targets resolving to private, loopback, or cloud-metadata IP addresses (e.g. `169.254.169.254`, `10.0.0.0/8`, `192.168.0.0/16`) are blocked.
+3. **In-Memory Rate Limiting:** Sliding-window rate limiter enforces a default limit of 30 requests per minute per IP. Excess calls receive HTTP 429 with a standard `Retry-After` header.
+4. **Security Response Headers:** Every HTTP response includes `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`.
+5. **No Secret Leaks:** Error handlers never return stack traces, internal paths, or API keys in error payloads.

@@ -3,294 +3,139 @@
 **Course:** Generative AI Applications (BTIN337) — CIA-P  
 **Project Title:** Code Optimisation and Complexity Explanation Assistant  
 **Developer:** Individual College Submission  
+**Live Backend:** [https://code-optimiser-api.vercel.app](https://code-optimiser-api.vercel.app)  
 
 ---
 
 ## 1. Project Overview
 
-The **Code Optimisation and Complexity Explanation Assistant** is an end-to-end full-stack web application designed for computer science students and software developers. It accepts source code in multiple programming languages, estimates mathematical Big-O time and space complexities, pinpoints performance bottlenecks, and generates an optimized, functionally equivalent version accompanied by a side-by-side code comparison.
+The **Code Optimisation and Complexity Explanation Assistant** is a full-stack developer assistant that evaluates source code across multiple languages, calculates Big-O time and space complexity, identifies algorithmic bottlenecks, and generates functionally equivalent optimized versions.
 
-In addition to the interactive user interface, the application provides:
-- A versioned, authenticated REST API (`POST /api/v1/analyze`) protected by custom `X-API-Key` headers.
-- An automated **Webhook event delivery system** (`/api/v1/webhooks`) that dispatches cryptographic **HMAC-SHA256 signed** notifications to external systems upon analysis completion.
+In addition to the React web interface, the system provides:
+- A versioned REST API (`POST /api/v1/analyze`) secured with `X-API-Key` authentication.
+- An outbound **Webhook delivery engine** (`/api/v1/webhooks`) that pushes **HMAC-SHA256 signed** notifications (`analysis.completed`) to third-party endpoints.
+- Serverless-compatible in-memory rate limiting and read-only filesystem guards for Vercel.
 
 ---
 
 ## 2. Key Features
 
-- **Multi-Language Support:** Analyzes Python, JavaScript, Java, C++, and C code.
-- **Plain-English Explanation:** Breaks down what the source code does without jargon.
-- **Theoretical Big-O Complexity Estimation:** Derives worst-case Time and Space complexities step-by-step.
-- **Inefficient Logic Detection:** Highlights redundant nested loops, unnecessary allocations, and quadratic patterns.
-- **Intelligent Optimization:** Replaces slow routines with optimal data structures (e.g., hash tables, two-pointer methods).
-- **"Already Optimal" Awareness:** Recognizes when submitted code is already asymptotically optimal, preventing hallucinated alterations.
-- **Side-by-Side Comparison:** Interactive two-column code viewer with one-click copy buttons and visual complexity pills.
-- **Security & Anti-Injection:** Isolates user code as untrusted data using XML delimiters and low temperature (`0.2`).
-- **External Integration & Webhooks:** Allows external apps to trigger analysis and receive real-time push events with verification signatures.
+- **Multi-Language Support:** Python, JavaScript, Java, C++, and C.
+- **Complexity Breakdown:** Worst-case Big-O notation (`O(1)`, `O(n)`, `O(n log n)`, `O(n^2)`, etc.) with step-by-step mathematical reasoning.
+- **Bottleneck Detection:** Identifies quadratic iterations, unnecessary memory buffers, and early-exit opportunities.
+- **Already-Optimal Recognition:** Detects when code is already optimal and avoids hallucinating changes.
+- **Structured Error Handling:** Consistent JSON error contracts across all status codes (400, 401, 403, 404, 405, 413, 422, 429, 500, 502).
+- **Prompt Injection Protection:** Code is isolated inside explicit `<code>...</code>` XML blocks and analyzed with temperature 0.2 in JSON mode.
+- **SSRF-Protected Webhooks:** Blocks private/cloud-metadata IP ranges, requiring HTTPS for outbound webhook destinations.
+- **In-Memory Rate Limiting:** Sliding-window per-instance rate limiter (30 requests/minute per IP) with `Retry-After` header.
 
 ---
 
-## 3. Technology Stack
+## 3. Environment Variables Reference
 
-- **Frontend:** React 18, Vite 5, JavaScript (ES6+), Vanilla CSS Design System
-- **Backend:** Python 3.10+, Flask 3.0.3, Gunicorn 22.0.0
-- **AI Engine:** Google Gemini API (`gemini-3.5-flash-lite`) via `google-genai` SDK
-- **Authentication:** Custom `X-API-Key` header with constant-time verification (`hmac.compare_digest`)
-- **Webhooks:** Outbound HTTP POST with HMAC-SHA256 cryptographic signatures
-- **API Testing:** Automated Python test suites (`unittest`) & Postman Collection v2.1.0
-- **Hosting Targets:**
-  - Frontend: Vercel
-  - Backend: Render (Free Web Service)
-
----
-
-## 4. Architecture Diagrams
-
-### 4.1 System Overview Flow
-
-```text
-+-----------------------------------------------------------------------------------+
-|                                 USER INTERFACES                                   |
-|                                                                                   |
-|  [ React Web App (Vercel) ]                    [ External Apps / Postman / CLI ]  |
-|       http://localhost:5173                          Header: X-API-Key            |
-+---------------------------+-----------------------------------+-------------------+
-                            |                                   |
-           POST /api/analyze|                 POST /api/v1/analyze
-        (CORS / Size Limits)|                  (API Key Protected)
-                            v                                   v
-+-----------------------------------------------------------------------------------+
-|                               FLASK BACKEND ENGINE                                |
-|                               http://localhost:5001                               |
-|                                                                                   |
-|   1. CORS & Rate Limits         2. Auth Decorator           3. Input Validators   |
-|      (flask-cors)                  (auth.py)                   (validators.py)    |
-|                                                                                   |
-|   4. Gemini AI Service (gemini_service.py)                                        |
-|      - Prompt Engineering (System instructions + <code> data encapsulation)       |
-|      - Low Temperature (0.2) + JSON Mode (response_mime_type: application/json)   |
-|      - Output Schema Validation & Heuristic Big-O Verification                    |
-+------------------------------------+----------------------------------------------+
-                                     |
-               HTTPS (google-genai)  v
-                    +---------------------------------+
-                    |     Google Gemini API Engine    |
-                    |     (gemini-3.5-flash-lite)     |
-                    +----------------+----------------+
-                                     |
-               Structured JSON Reply v
-+------------------------------------+----------------------------------------------+
-|   5. Webhook Dispatcher (webhooks.py)                                             |
-|      - Triggers event: 'analysis.completed'                                       |
-|      - Signs payload with HMAC-SHA256: 'X-Webhook-Signature'                      |
-|      - Non-blocking: Delivers to registered webhook URLs (e.g. webhook.site)       |
-+-----------------------------------------------------------------------------------+
-```
-
-### 4.2 Webhook Lifecycle & Signature Flow
-
-```text
-External Client                         Flask Backend                   Webhook Receiver
-      |                                       |                         (e.g. webhook.site)
-      |-- 1. POST /api/v1/webhooks ---------->|                                  |
-      |      (Registers URL + Secret)         |                                  |
-      |<-- 201 Created (wh_id, secret) -------|                                  |
-      |                                       |                                  |
-      |-- 2. POST /api/v1/analyze ----------->|                                  |
-      |      (X-API-Key: key_xxx)             |-- 3. Calls Gemini API            |
-      |                                       |<-- Gemini returns JSON           |
-      |                                       |                                  |
-      |                                       |-- 4. POST event payload -------->|
-      |                                       |      X-Webhook-Signature: sha256 |
-      |<-- 5. 200 OK (Analysis Results) ------|                                  |
-```
-
----
-
-## 5. Project Directory Structure
-
-```text
-gen-ai-cia/
-├── README.md                          # Project documentation and presentation guide
-├── .gitignore                         # Strict exclusion rules (.env, venv, node_modules)
-├── CIA-P_Development_Blueprint.md     # Approved development blueprint and timeline
-├── docs/                              # API specifications and Postman assets
-│   ├── API_DOCUMENTATION.md           # Formal endpoint specification and curl examples
-│   └── postman_collection.json        # Importable Postman v2.1.0 test collection
-├── backend/                           # Python Flask backend service
-│   ├── app.py                         # Application factory and route handlers
-│   ├── config.py                      # Environment configuration loader
-│   ├── auth.py                        # API Key authentication decorator
-│   ├── gemini_service.py              # Gemini client, system prompts, JSON parsing
-│   ├── validators.py                  # Input validation (size limits, language rules)
-│   ├── webhooks.py                    # Webhook registry, HMAC signatures, dispatcher
-│   ├── requirements.txt               # Backend dependencies
-│   ├── .env.example                   # Safe template for environment variables
-│   ├── .env                           # Local secret keys (Git-ignored)
-│   ├── data/                          # Webhook JSON storage (Git-ignored)
-│   │   └── webhooks.json              # Local runtime webhooks database
-│   ├── test_phase3.py                 # Backend baseline and validator tests
-│   ├── test_phase4.py                 # Gemini AI integration tests
-│   ├── test_api_v1.py                 # Versioned export API tests
-│   ├── test_auth.py                   # API Key authentication tests
-│   └── test_webhooks.py               # Webhook lifecycle and HMAC signature tests
-└── frontend/                          # Vite + React single-page frontend
-    ├── index.html                     # HTML root shell
-    ├── package.json                   # Frontend dependencies
-    ├── vite.config.js                 # Vite build and port configuration
-    ├── .env.example                   # Frontend environment template
-    ├── .env                           # VITE_API_BASE_URL (Git-ignored)
-    └── src/
-        ├── main.jsx                   # React DOM root entry point
-        ├── App.jsx                    # Main application state and UI coordinator
-        ├── App.css                    # Professional responsive stylesheet
-        ├── api.js                     # HTTP service communicating with Flask
-        └── components/
-            ├── CodeInput.jsx          # Editor, language selector, example loader, counter
-            ├── ResultView.jsx         # Summary, complexity badges, explanations
-            ├── CodeComparison.jsx     # Side-by-side original vs optimized viewer
-            └── ErrorBanner.jsx        # Alert notification component
-```
-
----
-
-## 6. Environment Variables Configuration
-
-Sensitive credentials are kept in `.env` files and **never committed to Git**.
-
-### Backend (`backend/.env`)
-```ini
-# Google Gemini API Key (From https://aistudio.google.com)
-GEMINI_API_KEY=your_gemini_api_key_here
-GEMINI_MODEL=gemini-3.5-flash-lite
-
-# API Security: Authorized client keys (client_name:key_secret)
-API_KEYS=client_demo:key_demo_secret123,external_app:key_external_abc789
-
-# Allowed Origins for CORS
-ALLOWED_ORIGIN=http://localhost:5173
-
-# Constraints
-# Note: macOS AirPlay uses port 5000 by default, so we use port 5001
-MAX_CODE_CHARS=8000
-PORT=5001
-FLASK_DEBUG=True
-```
-
-### Frontend (`frontend/.env`)
-```ini
-# Points to the Flask backend server
-VITE_API_BASE_URL=http://localhost:5001
-```
-
----
-
-## 7. Setup & Running Instructions
-
-### 7.1 Backend Setup
-1. Open a terminal and navigate to `backend/`:
-   ```bash
-   cd "/Users/apple/Desktop/gen ai cia/backend"
-   ```
-2. Activate the Python virtual environment:
-   ```bash
-   source venv/bin/activate
-   ```
-3. Install dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
-4. Start the server:
-   ```bash
-   python3 app.py
-   ```
-   *The backend will be running at `http://localhost:5001`.*
-
-### 7.2 Frontend Setup
-1. Open a second terminal and navigate to `frontend/`:
-   ```bash
-   cd "/Users/apple/Desktop/gen ai cia/frontend"
-   ```
-2. Install frontend packages:
-   ```bash
-   npm install
-   ```
-3. Start the development server:
-   ```bash
-   npm run dev
-   ```
-   *Open `http://localhost:5173` in your browser.*
-
----
-
-## 8. API Endpoints Quick Reference
-
-| Method | Endpoint | Authentication | Purpose |
+| Variable | Required | Default | Description |
 |---|---|---|---|
-| `GET` | `/api/health` | None | Health check |
-| `POST` | `/api/analyze` | None (CORS Restricted) | Used by React web frontend |
-| `POST` | `/api/v1/analyze` | `X-API-Key` | External versioned analysis API |
-| `POST` | `/api/v1/webhooks` | `X-API-Key` | Register a webhook URL |
-| `GET` | `/api/v1/webhooks` | `X-API-Key` | List registered webhooks |
-| `DELETE` | `/api/v1/webhooks/<id>` | `X-API-Key` | Delete a webhook |
-| `POST` | `/api/v1/webhooks/test` | `X-API-Key` | Dispatch a manual test ping |
-
-Detailed documentation with request and response payloads is available in [docs/API_DOCUMENTATION.md](file:///Users/apple/Desktop/gen%20ai%20cia/docs/API_DOCUMENTATION.md).
+| `GEMINI_API_KEY` | **Yes** | `""` | Google Gemini API Key from Google AI Studio |
+| `GEMINI_MODEL` | No | `gemini-3.5-flash-lite` | Gemini model identifier |
+| `GEMINI_TIMEOUT` | No | `25` | Maximum seconds to wait for Gemini API |
+| `API_KEYS` | **Yes** | `client_demo:key_demo_secret123` | Comma-separated `client_name:key` pairs for `/api/v1/*` |
+| `ALLOWED_ORIGIN` | No | `http://localhost:5173,http://localhost:5174` | Allowed CORS origins (or `*` for public access) |
+| `MAX_CODE_CHARS` | No | `8000` | Max character length allowed for submitted code |
+| `PORT` | No | `5001` | Local Flask server port (5001 avoids macOS AirPlay) |
+| `FLASK_DEBUG` | No | `False` | Enables Flask debug mode (keep False in production) |
+| `RATE_LIMIT_REQUESTS`| No | `30` | Max requests allowed in sliding time window |
+| `RATE_LIMIT_WINDOW`  | No | `60` | Duration of sliding window in seconds |
 
 ---
 
-## 9. Testing & Quality Assurance
+## 4. How to Run Locally
 
-### 9.1 Automated Backend Test Suites
-Run all 31 tests in `backend/`:
+### 4.1 Backend Setup (Flask)
+```bash
+# 1. Navigate to backend directory
+cd backend
+
+# 2. Create and activate a Python 3.12+ virtual environment
+python3 -m venv venv
+source venv/bin/activate
+
+# 3. Install dependencies
+pip install -r requirements.txt
+
+# 4. Configure local environment
+cp .env.example .env
+# Edit backend/.env and insert your real GEMINI_API_KEY
+
+# 5. Start the backend server
+python3 app.py
+# Server starts on http://localhost:5001
+```
+
+### 4.2 Frontend Setup (React + Vite)
+```bash
+# 1. Navigate to frontend directory
+cd frontend
+
+# 2. Install Node dependencies
+npm install
+
+# 3. Start development server
+npm run dev
+# Open http://localhost:5173 in your browser
+```
+
+---
+
+## 5. How to Run Automated Tests
+
+The test suite contains 46 automated unit tests with mocks for Gemini (except one live connectivity test).
+
 ```bash
 cd backend
 source venv/bin/activate
-python3 -m unittest discover -p "test_*.py"
+python -m unittest discover -p "test_*.py" -v
 ```
-*Result:* **31 / 31 tests passed** (Health check, input validators, live Gemini calls, auth rejections, and webhook lifecycle).
 
-### 9.2 Postman Collection Testing
-1. Open **Postman**.
-2. Click **Import** $\rightarrow$ select [docs/postman_collection.json](file:///Users/apple/Desktop/gen%20ai%20cia/docs/postman_collection.json).
-3. The collection includes 11 pre-built requests with automated assertions:
-   - System Health
-   - Website Analyze (Valid & Empty inputs)
-   - External API v1 (Success, Missing Key 401, Invalid Key 401, Unsupported Lang 400)
-   - Webhook Lifecycle (Register 201, List 200, Test Ping 200, Delete 200, Delete 404)
-4. Click **Run Collection** to execute all tests automatically in sequence!
+### Testing with `curl` (No Postman required)
 
-### 9.3 Live Webhook Testing with `webhook.site`
-1. Open **[webhook.site](https://webhook.site)** in your browser and copy your unique HTTPS URL.
-2. In Postman or terminal, register your URL via `POST /api/v1/webhooks`.
-3. Submit code to `POST /api/v1/analyze`.
-4. Switch to your `webhook.site` window to observe the real-time `analysis.completed` JSON payload and verify the `X-Webhook-Signature` header!
+```bash
+# Health Check
+curl -X GET https://code-optimiser-api.vercel.app/api/health
 
----
+# API Docs Discovery
+curl -X GET https://code-optimiser-api.vercel.app/api/docs
 
-## 10. Viva Preparation & Limitations (Faculty Discussion)
+# Website Analysis
+curl -X POST https://code-optimiser-api.vercel.app/api/analyze \
+  -H "Content-Type: application/json" \
+  -d '{"language":"python","code":"def add(a,b): return a+b"}'
 
-1. **Why is the Web App unauthenticated while `/api/v1/*` requires an API Key?**
-   Browser JavaScript is client-side code; any secret embedded in React would be visible to anyone using browser Developer Tools. Therefore, the web app is protected via **CORS origin restrictions** and size limits, while API keys are reserved for secure external backend clients calling `/api/v1/*`.
-2. **Why use `hmac.compare_digest`?**
-   Standard equality (`==`) terminates early upon finding the first mismatch, leaving the system vulnerable to timing attacks. `hmac.compare_digest` runs in **constant time**.
-3. **What are the limitations of file-based storage (`webhooks.json`)?**
-   Free hosting platforms like Render utilize **ephemeral file systems** that reset upon redeployment or cold restarts. In an enterprise production application, this JSON file would be replaced by a managed relational database (such as PostgreSQL) with a background worker queue (such as Celery/Redis).
-4. **Is AI Big-O estimation guaranteed?**
-   For non-trivial, dynamic, or highly recursive algorithms, AI estimations should be treated as heuristic upper bounds. The application transparently displays a disclaimer advising manual verification.
+# Authenticated External API Analysis
+curl -X POST https://code-optimiser-api.vercel.app/api/v1/analyze \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: YOUR_API_KEY" \
+  -d '{"language":"python","code":"def add(a,b): return a+b"}'
+```
 
 ---
 
-## 11. Iteration & Faculty Review Log
+## 6. How to Deploy
 
-| Phase | Milestone / Scope | Status | Date |
-|---|---|---|---|
-| Phase 1 | Project structure, Monorepo layout, Git & `.gitignore` credential security | Completed | 27 Nov 2026 |
-| Phase 2 | React + Vite UI (Monospace editor, char counter, comparison view, copy buttons) | Completed | 27 Nov 2026 |
-| Phase 3 | Flask backend skeleton, CORS handling, port 5001 macOS fix, input validators | Completed | 27 Nov 2026 |
-| Phase 4 | Google Gemini API integration (`gemini-3.5-flash-lite`), prompt injection defense | Completed | 27 Nov 2026 |
-| Phase 6 | API Export Methods (`POST /api/v1/analyze`) for programmatic external access | Completed | 27 Nov 2026 |
-| Phase 8 | Structured API Key Authentication (`X-API-Key`, constant-time validation) | Completed | 27 Nov 2026 |
-| Phase 7 | Functional Webhooks (`/api/v1/webhooks`, HMAC-SHA256 signatures, SSRF protection) | Completed | 27 Nov 2026 |
-| Phase 9 | Postman Collection v2.1.0, comprehensive architecture diagrams & documentation | Completed | 27 Nov 2026 |
-| Phase 10 | Cloud Deployment (Render backend + Vercel frontend) | Pending Approval | — |
+### 6.1 Backend on Vercel (Serverless Python)
+1. Fork or push the repo to GitHub.
+2. In Vercel, click **New Project** and select this repository.
+3. Set **Root Directory** to `backend`.
+4. Configure Environment Variables in the Vercel Dashboard:
+   - `GEMINI_API_KEY`
+   - `GEMINI_MODEL`: `gemini-3.5-flash-lite`
+   - `API_KEYS`: `client_demo:YOUR_SECRET_KEY`
+   - `ALLOWED_ORIGIN`: `*` (or your frontend Vercel domain)
+   - `FLASK_DEBUG`: `False`
+5. Deploy.
+
+### 6.2 Frontend on Vercel
+1. Import repository and set **Root Directory** to `frontend`.
+2. Framework Preset: **Vite**.
+3. Set Environment Variable:
+   - `VITE_API_BASE_URL`: `https://code-optimiser-api.vercel.app`
+4. Deploy.

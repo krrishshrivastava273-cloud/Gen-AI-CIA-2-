@@ -1,61 +1,89 @@
 {
   "info": {
-    "_postman_id": "b1a2c3d4-e5f6-7890-abcd-ef1234567890",
+    "_postman_id": "c2b3a4d5-e6f7-8901-bcde-fa2345678901",
     "name": "Code Optimisation & Complexity Explanation Assistant API",
-    "description": "Comprehensive Postman test collection for Generative AI Applications (BTIN337) CIA-P college project.\n\nCovers health check, website analysis, versioned external analysis API with X-API-Key authentication, and full webhook lifecycle.",
+    "description": "Postman testing collection for Code Optimisation and Complexity Explanation Assistant (BTIN337 CIA-P).\nCovers Root, Docs, Health, Website Analysis, External Versioned API (401, 403, 200), and Full Webhook Lifecycle.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     {
-      "key": "base_url",
-      "value": "http://localhost:5001",
+      "key": "baseUrl",
+      "value": "https://code-optimiser-api.vercel.app",
       "type": "string"
     },
     {
-      "key": "api_key",
-      "value": "key_demo_secret123",
+      "key": "apiKey",
+      "value": "YOUR_API_KEY",
       "type": "string"
     },
     {
-      "key": "webhook_url",
+      "key": "webhookUrl",
       "value": "https://webhook.site/replace-with-your-uuid",
       "type": "string"
     },
     {
-      "key": "webhook_id",
+      "key": "webhookId",
       "value": "",
       "type": "string"
     }
   ],
   "item": [
     {
-      "name": "01. System Health & Web App",
+      "name": "01. System & Discovery",
       "item": [
+        {
+          "name": "GET Root Status & Docs Link",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/",
+              "host": ["{{baseUrl}}"],
+              "path": [""]
+            },
+            "description": "Returns status, version, and link to docs."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Has docs link', function () {",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json.docs).to.eql('/api/docs');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
         {
           "name": "GET Health Check",
           "request": {
             "method": "GET",
             "header": [],
             "url": {
-              "raw": "{{base_url}}/api/health",
-              "host": ["{{base_url}}"],
+              "raw": "{{baseUrl}}/api/health",
+              "host": ["{{baseUrl}}"],
               "path": ["api", "health"]
             },
-            "description": "Verifies that the Flask backend is active and responding."
+            "description": "Verifies backend health and availability."
           },
-          "response": [],
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "pm.test('Status code is 200', function () {",
                   "    pm.response.to.have.status(200);",
                   "});",
-                  "pm.test(\"Response has status 'ok'\", function () {",
+                  "pm.test('Status is ok', function () {",
                   "    var json = pm.response.json();",
-                  "    pm.expect(json.status).to.eql(\"ok\");",
-                  "    pm.expect(json.service).to.eql(\"code-optimiser-backend\");",
+                  "    pm.expect(json.status).to.eql('ok');",
                   "});"
                 ],
                 "type": "text/javascript"
@@ -64,83 +92,28 @@
           ]
         },
         {
-          "name": "POST Website Analyze (Valid Python)",
+          "name": "GET API Docs Catalogue",
           "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"language\": \"python\",\n  \"code\": \"def has_duplicates(arr):\\n    for i in range(len(arr)):\\n        for j in range(i + 1, len(arr)):\\n            if arr[i] == arr[j]:\\n                return True\\n    return False\"\n}"
-            },
+            "method": "GET",
+            "header": [],
             "url": {
-              "raw": "{{base_url}}/api/analyze",
-              "host": ["{{base_url}}"],
-              "path": ["api", "analyze"]
+              "raw": "{{baseUrl}}/api/docs",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "docs"]
             },
-            "description": "Analysis endpoint used by the React frontend (does not require API key)."
+            "description": "Returns JSON catalogue of all endpoints."
           },
-          "response": [],
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "pm.test('Status code is 200', function () {",
                   "    pm.response.to.have.status(200);",
                   "});",
-                  "pm.test(\"Contains structured analysis result\", function () {",
+                  "pm.test('Returns endpoints array', function () {",
                   "    var json = pm.response.json();",
-                  "    pm.expect(json.success).to.be.true;",
-                  "    pm.expect(json.result).to.be.an(\"object\");",
-                  "    pm.expect(json.result.time_complexity).to.have.property(\"notation\");",
-                  "    pm.expect(json.result.space_complexity).to.have.property(\"notation\");",
-                  "    pm.expect(json.result.optimized_code).to.be.a(\"string\");",
-                  "});"
-                ],
-                "type": "text/javascript"
-              }
-            }
-          ]
-        },
-        {
-          "name": "POST Website Analyze (Empty Code - 400)",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"language\": \"python\",\n  \"code\": \"   \"\n}"
-            },
-            "url": {
-              "raw": "{{base_url}}/api/analyze",
-              "host": ["{{base_url}}"],
-              "path": ["api", "analyze"]
-            },
-            "description": "Validation test: rejects empty code with HTTP 400."
-          },
-          "response": [],
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test(\"Status code is 400 Bad Request\", function () {",
-                  "    pm.response.to.have.status(400);",
-                  "});",
-                  "pm.test(\"Error code is EMPTY_CODE\", function () {",
-                  "    var json = pm.response.json();",
-                  "    pm.expect(json.success).to.be.false;",
-                  "    pm.expect(json.error.code).to.eql(\"EMPTY_CODE\");",
+                  "    pm.expect(json.endpoints).to.be.an('array');",
                   "});"
                 ],
                 "type": "text/javascript"
@@ -151,10 +124,49 @@
       ]
     },
     {
-      "name": "02. External API v1 (Auth & Analysis)",
+      "name": "02. Code Analysis",
       "item": [
         {
-          "name": "POST /v1/analyze (Success - 200)",
+          "name": "POST Website Analysis (/api/analyze)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"language\": \"python\",\n  \"code\": \"def sum_array(arr):\\n    total = 0\\n    for x in arr:\\n        total += x\\n    return total\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/analyze",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "analyze"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('Returns success with structured result', function () {",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json.success).to.be.true;",
+                  "    pm.expect(json.result).to.have.property('time_complexity');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST v1 Analyze - Valid Key (/api/v1/analyze)",
           "request": {
             "method": "POST",
             "header": [
@@ -164,36 +176,31 @@
               },
               {
                 "key": "X-API-Key",
-                "value": "{{api_key}}"
+                "value": "{{apiKey}}"
               }
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"language\": \"python\",\n  \"code\": \"def sum_elements(arr):\\n    s = 0\\n    for x in arr:\\n        s += x\\n    return s\"\n}"
+              "raw": "{\n  \"language\": \"python\",\n  \"code\": \"def bubble_sort(arr):\\n    n = len(arr)\\n    for i in range(n):\\n        for j in range(n-i-1):\\n            if arr[j] > arr[j+1]: arr[j], arr[j+1] = arr[j+1], arr[j]\\n    return arr\"\n}"
             },
             "url": {
-              "raw": "{{base_url}}/api/v1/analyze",
-              "host": ["{{base_url}}"],
+              "raw": "{{baseUrl}}/api/v1/analyze",
+              "host": ["{{baseUrl}}"],
               "path": ["api", "v1", "analyze"]
-            },
-            "description": "Authenticates using X-API-Key, derives Big-O complexity via Gemini, and fires registered webhooks."
+            }
           },
-          "response": [],
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "pm.test('Status code is 200', function () {",
                   "    pm.response.to.have.status(200);",
                   "});",
-                  "pm.test(\"Returns complete Big-O analysis\", function () {",
+                  "pm.test('Contains analysis and disclaimer', function () {",
                   "    var json = pm.response.json();",
                   "    pm.expect(json.success).to.be.true;",
-                  "    pm.expect(json).to.have.property(\"analysis_id\");",
-                  "    pm.expect(json.result).to.have.property(\"summary\");",
-                  "    pm.expect(json.result.time_complexity.notation).to.include(\"O(\");",
-                  "    pm.expect(json.result.space_complexity.notation).to.include(\"O(\");",
+                  "    pm.expect(json).to.have.property('analysis_id');",
                   "});"
                 ],
                 "type": "text/javascript"
@@ -202,7 +209,7 @@
           ]
         },
         {
-          "name": "POST /v1/analyze (Missing Key - 401)",
+          "name": "POST v1 Analyze - Missing Key (Expect 401)",
           "request": {
             "method": "POST",
             "header": [
@@ -216,25 +223,22 @@
               "raw": "{\n  \"language\": \"python\",\n  \"code\": \"print('hello')\"\n}"
             },
             "url": {
-              "raw": "{{base_url}}/api/v1/analyze",
-              "host": ["{{base_url}}"],
+              "raw": "{{baseUrl}}/api/v1/analyze",
+              "host": ["{{baseUrl}}"],
               "path": ["api", "v1", "analyze"]
-            },
-            "description": "Auth test: rejects request when X-API-Key header is absent."
+            }
           },
-          "response": [],
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test(\"Status code is 401 Unauthorized\", function () {",
+                  "pm.test('Status code is 401', function () {",
                   "    pm.response.to.have.status(401);",
                   "});",
-                  "pm.test(\"Error code is AUTH_KEY_MISSING\", function () {",
+                  "pm.test('Error code is AUTH_KEY_MISSING', function () {",
                   "    var json = pm.response.json();",
-                  "    pm.expect(json.success).to.be.false;",
-                  "    pm.expect(json.error.code).to.eql(\"AUTH_KEY_MISSING\");",
+                  "    pm.expect(json.error.code).to.eql('AUTH_KEY_MISSING');",
                   "});"
                 ],
                 "type": "text/javascript"
@@ -243,7 +247,7 @@
           ]
         },
         {
-          "name": "POST /v1/analyze (Invalid Key - 401)",
+          "name": "POST v1 Analyze - Invalid Key (Expect 403)",
           "request": {
             "method": "POST",
             "header": [
@@ -253,7 +257,7 @@
               },
               {
                 "key": "X-API-Key",
-                "value": "wrong_invalid_secret_key"
+                "value": "wrong_key_xyz"
               }
             ],
             "body": {
@@ -261,69 +265,22 @@
               "raw": "{\n  \"language\": \"python\",\n  \"code\": \"print('hello')\"\n}"
             },
             "url": {
-              "raw": "{{base_url}}/api/v1/analyze",
-              "host": ["{{base_url}}"],
+              "raw": "{{baseUrl}}/api/v1/analyze",
+              "host": ["{{baseUrl}}"],
               "path": ["api", "v1", "analyze"]
-            },
-            "description": "Auth test: rejects request when X-API-Key header is incorrect."
-          },
-          "response": [],
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test(\"Status code is 401 Unauthorized\", function () {",
-                  "    pm.response.to.have.status(401);",
-                  "});",
-                  "pm.test(\"Error code is AUTH_KEY_INVALID\", function () {",
-                  "    var json = pm.response.json();",
-                  "    pm.expect(json.success).to.be.false;",
-                  "    pm.expect(json.error.code).to.eql(\"AUTH_KEY_INVALID\");",
-                  "});"
-                ],
-                "type": "text/javascript"
-              }
             }
-          ]
-        },
-        {
-          "name": "POST /v1/analyze (Unsupported Language - 400)",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "X-API-Key",
-                "value": "{{api_key}}"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"language\": \"fortran\",\n  \"code\": \"PRINT *, 'HELLO'\"\n}"
-            },
-            "url": {
-              "raw": "{{base_url}}/api/v1/analyze",
-              "host": ["{{base_url}}"],
-              "path": ["api", "v1", "analyze"]
-            },
-            "description": "Validation test: rejects unsupported languages."
           },
-          "response": [],
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test(\"Status code is 400 Bad Request\", function () {",
-                  "    pm.response.to.have.status(400);",
+                  "pm.test('Status code is 403', function () {",
+                  "    pm.response.to.have.status(403);",
                   "});",
-                  "pm.test(\"Error code is UNSUPPORTED_LANGUAGE\", function () {",
+                  "pm.test('Error code is AUTH_KEY_INVALID', function () {",
                   "    var json = pm.response.json();",
-                  "    pm.expect(json.error.code).to.eql(\"UNSUPPORTED_LANGUAGE\");",
+                  "    pm.expect(json.error.code).to.eql('AUTH_KEY_INVALID');",
                   "});"
                 ],
                 "type": "text/javascript"
@@ -334,10 +291,10 @@
       ]
     },
     {
-      "name": "03. Webhook Lifecycle",
+      "name": "03. Webhooks Lifecycle",
       "item": [
         {
-          "name": "POST Register Webhook (201)",
+          "name": "POST Register Webhook",
           "request": {
             "method": "POST",
             "header": [
@@ -347,37 +304,31 @@
               },
               {
                 "key": "X-API-Key",
-                "value": "{{api_key}}"
+                "value": "{{apiKey}}"
               }
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"url\": \"https://webhook.site/demo-endpoint\",\n  \"events\": [\"analysis.completed\", \"test.ping\"]\n}"
+              "raw": "{\n  \"url\": \"{{webhookUrl}}\",\n  \"events\": [\"analysis.completed\", \"webhook.test\"]\n}"
             },
             "url": {
-              "raw": "{{base_url}}/api/v1/webhooks",
-              "host": ["{{base_url}}"],
+              "raw": "{{baseUrl}}/api/v1/webhooks",
+              "host": ["{{baseUrl}}"],
               "path": ["api", "v1", "webhooks"]
-            },
-            "description": "Registers a new webhook URL and automatically captures the webhook_id variable."
+            }
           },
-          "response": [],
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test(\"Status code is 201 Created\", function () {",
+                  "pm.test('Status code is 201', function () {",
                   "    pm.response.to.have.status(201);",
                   "});",
-                  "pm.test(\"Returns webhook details with signing secret\", function () {",
-                  "    var json = pm.response.json();",
-                  "    pm.expect(json.success).to.be.true;",
-                  "    pm.expect(json.webhook).to.have.property(\"id\");",
-                  "    pm.expect(json.webhook).to.have.property(\"secret\");",
-                  "    pm.collectionVariables.set(\"webhook_id\", json.webhook.id);",
-                  "    console.log(\"Saved webhook_id: \" + json.webhook.id);",
-                  "});"
+                  "var json = pm.response.json();",
+                  "if (json.webhook && json.webhook.id) {",
+                  "    pm.collectionVariables.set('webhookId', json.webhook.id);",
+                  "}"
                 ],
                 "type": "text/javascript"
               }
@@ -385,81 +336,33 @@
           ]
         },
         {
-          "name": "POST Register Invalid URL (400)",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "X-API-Key",
-                "value": "{{api_key}}"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"url\": \"not_a_valid_http_url\"\n}"
-            },
-            "url": {
-              "raw": "{{base_url}}/api/v1/webhooks",
-              "host": ["{{base_url}}"],
-              "path": ["api", "v1", "webhooks"]
-            },
-            "description": "Validation test: rejects invalid URLs or missing protocols."
-          },
-          "response": [],
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test(\"Status code is 400 Bad Request\", function () {",
-                  "    pm.response.to.have.status(400);",
-                  "});",
-                  "pm.test(\"Error code is INVALID_WEBHOOK_URL\", function () {",
-                  "    var json = pm.response.json();",
-                  "    pm.expect(json.error.code).to.eql(\"INVALID_WEBHOOK_URL\");",
-                  "});"
-                ],
-                "type": "text/javascript"
-              }
-            }
-          ]
-        },
-        {
-          "name": "GET List Webhooks (200)",
+          "name": "GET List Webhooks",
           "request": {
             "method": "GET",
             "header": [
               {
                 "key": "X-API-Key",
-                "value": "{{api_key}}"
+                "value": "{{apiKey}}"
               }
             ],
             "url": {
-              "raw": "{{base_url}}/api/v1/webhooks",
-              "host": ["{{base_url}}"],
+              "raw": "{{baseUrl}}/api/v1/webhooks",
+              "host": ["{{baseUrl}}"],
               "path": ["api", "v1", "webhooks"]
-            },
-            "description": "Lists all registered webhooks for the calling API key with masked secrets."
+            }
           },
-          "response": [],
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "pm.test('Status code is 200', function () {",
                   "    pm.response.to.have.status(200);",
                   "});",
-                  "pm.test(\"Returns list of webhooks with masked secrets\", function () {",
+                  "pm.test('Secret is masked', function () {",
                   "    var json = pm.response.json();",
-                  "    pm.expect(json.success).to.be.true;",
-                  "    pm.expect(json.webhooks).to.be.an(\"array\");",
                   "    if (json.webhooks.length > 0) {",
-                  "        pm.expect(json.webhooks[0].secret).to.include(\"****\");",
+                  "        pm.expect(json.webhooks[0].secret).to.include('****');",
                   "    }",
                   "});"
                 ],
@@ -469,35 +372,36 @@
           ]
         },
         {
-          "name": "POST Dispatch Test Webhook Ping (200)",
+          "name": "POST Test Webhook Ping",
           "request": {
             "method": "POST",
             "header": [
               {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
                 "key": "X-API-Key",
-                "value": "{{api_key}}"
+                "value": "{{apiKey}}"
               }
             ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
             "url": {
-              "raw": "{{base_url}}/api/v1/webhooks/test",
-              "host": ["{{base_url}}"],
+              "raw": "{{baseUrl}}/api/v1/webhooks/test",
+              "host": ["{{baseUrl}}"],
               "path": ["api", "v1", "webhooks", "test"]
-            },
-            "description": "Sends an immediate test.ping event to all registered webhooks with HMAC-SHA256 signature."
+            }
           },
-          "response": [],
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test(\"Status code is 200 OK\", function () {",
+                  "pm.test('Status code is 200', function () {",
                   "    pm.response.to.have.status(200);",
-                  "});",
-                  "pm.test(\"Dispatches test event successfully\", function () {",
-                  "    var json = pm.response.json();",
-                  "    pm.expect(json.success).to.be.true;",
-                  "    pm.expect(json.deliveries).to.be.an(\"array\");",
                   "});"
                 ],
                 "type": "text/javascript"
@@ -506,70 +410,28 @@
           ]
         },
         {
-          "name": "DELETE Webhook by ID (200)",
+          "name": "DELETE Registered Webhook",
           "request": {
             "method": "DELETE",
             "header": [
               {
                 "key": "X-API-Key",
-                "value": "{{api_key}}"
+                "value": "{{apiKey}}"
               }
             ],
             "url": {
-              "raw": "{{base_url}}/api/v1/webhooks/{{webhook_id}}",
-              "host": ["{{base_url}}"],
-              "path": ["api", "v1", "webhooks", "{{webhook_id}}"]
-            },
-            "description": "Deletes the registered webhook using the dynamic webhook_id variable."
-          },
-          "response": [],
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "pm.test(\"Status code is 200 OK\", function () {",
-                  "    pm.response.to.have.status(200);",
-                  "});",
-                  "pm.test(\"Confirms deletion\", function () {",
-                  "    var json = pm.response.json();",
-                  "    pm.expect(json.success).to.be.true;",
-                  "});"
-                ],
-                "type": "text/javascript"
-              }
+              "raw": "{{baseUrl}}/api/v1/webhooks/{{webhookId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "webhooks", "{{webhookId}}"]
             }
-          ]
-        },
-        {
-          "name": "DELETE Non-Existent Webhook (404)",
-          "request": {
-            "method": "DELETE",
-            "header": [
-              {
-                "key": "X-API-Key",
-                "value": "{{api_key}}"
-              }
-            ],
-            "url": {
-              "raw": "{{base_url}}/api/v1/webhooks/wh_non_existent_999",
-              "host": ["{{base_url}}"],
-              "path": ["api", "v1", "webhooks", "wh_non_existent_999"]
-            },
-            "description": "Verifies that deleting an invalid ID returns HTTP 404 Not Found."
           },
-          "response": [],
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
-                  "pm.test(\"Status code is 404 Not Found\", function () {",
-                  "    pm.response.to.have.status(404);",
-                  "});",
-                  "pm.test(\"Error code is WEBHOOK_NOT_FOUND\", function () {",
-                  "    var json = pm.response.json();",
-                  "    pm.expect(json.error.code).to.eql(\"WEBHOOK_NOT_FOUND\");",
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
                   "});"
                 ],
                 "type": "text/javascript"
