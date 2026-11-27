@@ -6,6 +6,7 @@ from google.genai.errors import APIError
 from config import Config
 from validators import validate_analyze_request
 from gemini_service import analyze_code_with_gemini
+from auth import require_api_key
 
 # Configure minimal backend logging without leaking secrets
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -136,6 +137,7 @@ def create_app():
     # External Export Versioned Endpoint (/api/v1/analyze)
     # -------------------------------------------------------------------------
     @app.route('/api/v1/analyze', methods=['POST'])
+    @require_api_key
     def analyze_code_v1():
         """
         Versioned REST API endpoint for external applications.

@@ -9,9 +9,10 @@ class ApiV1TestCase(unittest.TestCase):
         self.client = self.app.test_client()
 
     def test_01_v1_empty_code_rejected(self):
-        """POST /api/v1/analyze should reject empty code with HTTP 400."""
+        """POST /api/v1/analyze should reject empty code with HTTP 400 when authenticated."""
         res = self.client.post(
             '/api/v1/analyze',
+            headers={'X-API-Key': 'key_demo_secret123'},
             json={'language': 'python', 'code': '   '}
         )
         self.assertEqual(res.status_code, 400)
@@ -20,9 +21,10 @@ class ApiV1TestCase(unittest.TestCase):
         self.assertEqual(data.get('error', {}).get('code'), 'EMPTY_CODE')
 
     def test_02_v1_unsupported_language_rejected(self):
-        """POST /api/v1/analyze should reject unsupported language with HTTP 400."""
+        """POST /api/v1/analyze should reject unsupported language with HTTP 400 when authenticated."""
         res = self.client.post(
             '/api/v1/analyze',
+            headers={'X-API-Key': 'key_demo_secret123'},
             json={'language': 'pascal', 'code': 'program Hello; begin end.'}
         )
         self.assertEqual(res.status_code, 400)
@@ -31,11 +33,12 @@ class ApiV1TestCase(unittest.TestCase):
         self.assertEqual(data.get('error', {}).get('code'), 'UNSUPPORTED_LANGUAGE')
 
     def test_03_v1_code_too_long_rejected(self):
-        """POST /api/v1/analyze should reject code > 8000 chars with HTTP 413."""
+        """POST /api/v1/analyze should reject code > 8000 chars with HTTP 413 when authenticated."""
         long_code = "print('hello world')\n" * 500  # > 10,000 characters
         self.assertGreater(len(long_code), 8000)
         res = self.client.post(
             '/api/v1/analyze',
+            headers={'X-API-Key': 'key_demo_secret123'},
             json={'language': 'python', 'code': long_code}
         )
         self.assertEqual(res.status_code, 413)
@@ -44,9 +47,10 @@ class ApiV1TestCase(unittest.TestCase):
         self.assertEqual(data.get('error', {}).get('code'), 'CODE_TOO_LONG')
 
     def test_04_v1_invalid_json_rejected(self):
-        """POST /api/v1/analyze should reject non-JSON payloads with HTTP 400."""
+        """POST /api/v1/analyze should reject non-JSON payloads with HTTP 400 when authenticated."""
         res = self.client.post(
             '/api/v1/analyze',
+            headers={'X-API-Key': 'key_demo_secret123'},
             data="not-a-valid-json",
             content_type='text/plain'
         )
@@ -60,6 +64,7 @@ class ApiV1TestCase(unittest.TestCase):
         snippet = "def sum_to_n(n):\n    total = 0\n    for i in range(n + 1):\n        total += i\n    return total"
         res = self.client.post(
             '/api/v1/analyze',
+            headers={'X-API-Key': 'key_demo_secret123'},
             json={'language': 'python', 'code': snippet}
         )
         self.assertEqual(res.status_code, 200)
