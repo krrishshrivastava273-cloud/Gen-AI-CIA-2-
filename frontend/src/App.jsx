@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import CodeInput from './components/CodeInput';
 import ResultView from './components/ResultView';
 import ErrorBanner from './components/ErrorBanner';
-import { analyzeCode } from './api';
+import { analyzeCode, API_BASE_URL } from './api';
 import './App.css';
 
 function App() {
@@ -46,11 +46,21 @@ function App() {
     <div className="app-container">
       {/* Application Header */}
       <header className="app-header">
-        <h1 className="app-title">Code Optimisation & Complexity Explanation Assistant</h1>
+        <h1 className="app-title">Code Optimisation &amp; Complexity Explanation Assistant</h1>
         <p className="app-subtitle">
           Paste your code to get an AI-powered explanation, Big-O complexity breakdown,
           bottleneck identification, and an optimised version.
         </p>
+        <div className="api-link-container">
+          <a
+            href={`${API_BASE_URL}/api/docs`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="api-docs-badge"
+          >
+            Explore API Documentation &rarr;
+          </a>
+        </div>
       </header>
 
       {/* Main Interactive Area */}

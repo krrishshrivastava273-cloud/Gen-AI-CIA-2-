@@ -22,21 +22,6 @@ export const CODE_EXAMPLES = {
         return n
     return fib(n - 1) + fib(n - 2)`
   },
-  javascript_pairs: {
-    name: 'JavaScript: Find Pair with Sum (O(n²))',
-    language: 'javascript',
-    code: `function findPairWithSum(nums, target) {
-    // Brute force pair check
-    for (let i = 0; i < nums.length; i++) {
-        for (let j = i + 1; j < nums.length; j++) {
-            if (nums[i] + nums[j] === target) {
-                return [nums[i], nums[j]];
-            }
-        }
-    }
-    return null;
-}`
-  },
   java_bubble_sort: {
     name: 'Java: Bubble Sort (O(n²))',
     language: 'java',
@@ -68,6 +53,21 @@ bool hasDuplicate(const std::vector<int>& nums) {
         seen[num] = true;
     }
     return false;
+}`
+  },
+  javascript_pairs: {
+    name: 'JavaScript: Find Pair with Sum (O(n²))',
+    language: 'javascript',
+    code: `function findPairWithSum(nums, target) {
+    // Brute force pair check
+    for (let i = 0; i < nums.length; i++) {
+        for (let j = i + 1; j < nums.length; j++) {
+            if (nums[i] + nums[j] === target) {
+                return [nums[i], nums[j]];
+            }
+        }
+    }
+    return null;
 }`
   }
 };
@@ -110,10 +110,10 @@ function CodeInput({
             disabled={loading}
           >
             <option value="python">Python</option>
-            <option value="javascript">JavaScript</option>
             <option value="java">Java</option>
-            <option value="cpp">C++</option>
             <option value="c">C</option>
+            <option value="cpp">C++</option>
+            <option value="javascript">JavaScript</option>
           </select>
         </div>
 
@@ -159,7 +159,7 @@ function CodeInput({
           </span>
           <span className="char-total"> / {MAX_CHAR_LIMIT.toLocaleString()} chars</span>
           {isOverLimit && (
-            <span className="char-warning"> (Exceeds maximum allowed length)</span>
+            <span className="char-warning"> (Exceeds 8,000 character maximum limit)</span>
           )}
         </div>
 

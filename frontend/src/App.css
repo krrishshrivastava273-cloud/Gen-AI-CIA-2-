@@ -68,6 +68,27 @@ body {
   margin: 0 auto;
 }
 
+.api-link-container {
+  margin-top: 0.875rem;
+}
+
+.api-docs-badge {
+  display: inline-block;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--primary);
+  background-color: var(--primary-light);
+  padding: 0.35rem 0.85rem;
+  border-radius: 9999px;
+  text-decoration: none;
+  transition: all 0.2s ease;
+}
+
+.api-docs-badge:hover {
+  background-color: #c7d2fe;
+  color: var(--primary-hover);
+}
+
 /* Card base */
 .card {
   background-color: var(--card-bg);
