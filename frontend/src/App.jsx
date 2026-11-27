@@ -46,7 +46,6 @@ function App() {
     <div className="app-container">
       {/* Application Header */}
       <header className="app-header">
-        <div className="header-badge">BTIN337 • Generative AI Applications</div>
         <h1 className="app-title">Code Optimisation & Complexity Explanation Assistant</h1>
         <p className="app-subtitle">
           Paste your code to get an AI-powered explanation, Big-O complexity breakdown,
@@ -83,9 +82,6 @@ function App() {
 
       {/* Footer */}
       <footer className="app-footer">
-        <p>
-          CIA-P Project for <strong>Generative AI Applications (BTIN337)</strong>
-        </p>
         <p className="footer-sub">
           College Submission • Built with React, Vite & Python Flask
         </p>
