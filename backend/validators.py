@@ -2,7 +2,7 @@ from config import Config
 
 def validate_analyze_request(data):
     """
-    Validates the payload for code analysis requests.
+    Validates payload for code analysis requests.
     Returns:
         (is_valid: bool, error_dict: dict | None, status_code: int)
     """
@@ -74,13 +74,14 @@ def validate_analyze_request(data):
             }
         }, 400
 
+    supported = Config.SUPPORTED_LANGUAGES
     normalized_lang = language.strip().lower()
-    if normalized_lang not in Config.SUPPORTED_LANGUAGES:
+    if normalized_lang not in supported:
         return False, {
             "success": False,
             "error": {
                 "code": "UNSUPPORTED_LANGUAGE",
-                "message": f"Language '{language}' is not supported. Supported languages are: {', '.join(Config.SUPPORTED_LANGUAGES)}."
+                "message": f"Language '{language}' is not supported. Supported languages are: {', '.join(supported)}."
             }
         }, 400
 
