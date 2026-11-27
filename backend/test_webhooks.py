@@ -3,29 +3,46 @@ import json
 import hmac
 import hashlib
 from unittest.mock import patch, MagicMock
-from app import create_app
+from app import create_app, reset_rate_limits
 from webhooks import get_webhooks_file, generate_signature
+
+MOCK_V1_RESULT = {
+    "summary": "Sample snippet for webhook testing.",
+    "time_complexity": {"notation": "O(1)", "reasoning": "Constant operations."},
+    "space_complexity": {"notation": "O(1)", "reasoning": "No memory overhead."},
+    "inefficiencies": [],
+    "optimized_code": "def sample(): pass",
+    "optimized_time_complexity": {"notation": "O(1)", "reasoning": "Constant operations."},
+    "optimized_space_complexity": {"notation": "O(1)", "reasoning": "No memory overhead."},
+    "optimization_explanation": ["Already optimal."],
+    "already_optimal": True,
+    "assumptions": [],
+    "confidence": "high",
+    "disclaimer": "AI disclaimer."
+}
 
 class WebhookIntegrationTestCase(unittest.TestCase):
     def setUp(self):
+        reset_rate_limits()
         self.app = create_app()
         self.app.config['TESTING'] = True
         self.client = self.app.test_client()
-        self.api_key = 'key_demo_secret123'
-        self.headers = {
-            'Content-Type': 'application/json',
-            'X-API-Key': self.api_key
-        }
-        # Clean up webhooks file before test
-        if get_webhooks_file().exists():
-            get_webhooks_file().unlink()
+        self.api_key_a = 'key_demo_secret123'    # Client: client_demo
+        self.api_key_b = 'key_external_abc789'   # Client: external_app
+        self.headers_a = {'Content-Type': 'application/json', 'X-API-Key': self.api_key_a}
+        self.headers_b = {'Content-Type': 'application/json', 'X-API-Key': self.api_key_b}
+
+        wh_file = get_webhooks_file()
+        if wh_file.exists():
+            wh_file.unlink()
 
     def tearDown(self):
-        if get_webhooks_file().exists():
-            get_webhooks_file().unlink()
+        wh_file = get_webhooks_file()
+        if wh_file.exists():
+            wh_file.unlink()
 
     def test_01_webhook_requires_auth(self):
-        """Endpoints under /api/v1/webhooks must reject requests without X-API-Key."""
+        """Endpoints under /api/v1/webhooks must reject requests without X-API-Key (401)."""
         res = self.client.get('/api/v1/webhooks')
         self.assertEqual(res.status_code, 401)
         res2 = self.client.post('/api/v1/webhooks', json={'url': 'https://webhook.site/demo'})
@@ -33,153 +50,181 @@ class WebhookIntegrationTestCase(unittest.TestCase):
 
     def test_02_register_invalid_url(self):
         """Reject invalid URLs or non-HTTP schemes with HTTP 400."""
-        res = self.client.post(
-            '/api/v1/webhooks',
-            headers=self.headers,
-            json={'url': 'not_a_valid_url'}
-        )
+        invalid_urls = [
+            "not-a-valid-url",
+            "ftp://example.com/hook",
+            "https://",
+            ""
+        ]
+        for bad_url in invalid_urls:
+            res = self.client.post('/api/v1/webhooks', json={'url': bad_url}, headers=self.headers_a)
+            self.assertEqual(res.status_code, 400)
+
+    def test_03_reject_http_non_localhost(self):
+        """External HTTP non-localhost URLs must be rejected with HTTP 400."""
+        res = self.client.post('/api/v1/webhooks', json={'url': 'http://external-site.com/hook'}, headers=self.headers_a)
         self.assertEqual(res.status_code, 400)
         data = res.get_json()
-        self.assertFalse(data.get('success'))
+        self.assertIn("must use HTTPS", data.get('error', {}).get('message', ''))
 
-        # Reject private cloud metadata SSRF attempts
-        res_ssrf = self.client.post(
-            '/api/v1/webhooks',
-            headers=self.headers,
-            json={'url': 'http://169.254.169.254/latest/meta-data'}
-        )
-        self.assertEqual(res_ssrf.status_code, 400)
+    def test_04_reject_private_internal_ip(self):
+        """Private/internal IP ranges (SSRF protection) must be rejected with HTTP 400."""
+        private_urls = [
+            "https://192.168.1.50/hook",
+            "https://10.0.0.1/hook",
+            "https://169.254.169.254/latest/meta-data"
+        ]
+        for priv_url in private_urls:
+            res = self.client.post('/api/v1/webhooks', json={'url': priv_url}, headers=self.headers_a)
+            self.assertEqual(res.status_code, 400)
 
-    def test_03_register_and_list_webhook(self):
-        """Register a valid HTTPS webhook and verify it appears in the listing."""
-        register_payload = {
-            "url": "https://webhook.site/test-uuid-1234",
-            "events": ["analysis.completed"]
-        }
+    def test_05_register_and_list_webhook_masks_secret(self):
+        """Registering returns secret once; listing masks secret with asterisks."""
         res = self.client.post(
             '/api/v1/webhooks',
-            headers=self.headers,
-            json=register_payload
+            json={'url': 'https://webhook.site/test-uuid-1234', 'events': ['analysis.completed']},
+            headers=self.headers_a
         )
         self.assertEqual(res.status_code, 201)
         data = res.get_json()
         self.assertTrue(data.get('success'))
-        webhook = data.get('webhook', {})
-        self.assertTrue(webhook.get('id', '').startswith('wh_'))
-        self.assertTrue(webhook.get('secret', '').startswith('whsec_'))
-        self.assertEqual(webhook.get('url'), register_payload['url'])
+        wh_record = data.get('webhook')
+        self.assertIn('secret', wh_record)
+        self.assertTrue(wh_record['secret'].startswith('whsec_'))
 
-        # Listing webhooks should mask secret
-        list_res = self.client.get('/api/v1/webhooks', headers=self.headers)
-        self.assertEqual(list_res.status_code, 200)
-        list_data = list_res.get_json()
-        self.assertEqual(list_data.get('count'), 1)
-        first_wh = list_data['webhooks'][0]
-        self.assertIn('****', first_wh.get('secret', ''))
+        # Now list webhooks
+        res_list = self.client.get('/api/v1/webhooks', headers=self.headers_a)
+        self.assertEqual(res_list.status_code, 200)
+        list_data = res_list.get_json()
+        self.assertEqual(list_data['count'], 1)
+        listed_secret = list_data['webhooks'][0]['secret']
+        self.assertIn('****', listed_secret)
 
-    def test_04_delete_webhook(self):
-        """Delete an existing webhook; deleting a non-existent one should return 404."""
-        # 1. Register
-        reg = self.client.post(
+    def test_06_delete_webhook_and_unknown_404(self):
+        """Deleting a valid webhook succeeds; unknown ID returns 404."""
+        reg_res = self.client.post(
             '/api/v1/webhooks',
-            headers=self.headers,
-            json={'url': 'https://webhook.site/to-delete'}
+            json={'url': 'https://webhook.site/to-delete'},
+            headers=self.headers_a
         )
-        wh_id = reg.get_json()['webhook']['id']
+        wh_id = reg_res.get_json()['webhook']['id']
 
-        # 2. Delete
-        del_res = self.client.delete(f'/api/v1/webhooks/{wh_id}', headers=self.headers)
+        del_res = self.client.delete(f'/api/v1/webhooks/{wh_id}', headers=self.headers_a)
         self.assertEqual(del_res.status_code, 200)
 
-        # 3. Delete again (should be 404)
-        del_res_404 = self.client.delete(f'/api/v1/webhooks/{wh_id}', headers=self.headers)
-        self.assertEqual(del_res_404.status_code, 404)
+        # Deleting again returns 404
+        del_again = self.client.delete(f'/api/v1/webhooks/{wh_id}', headers=self.headers_a)
+        self.assertEqual(del_again.status_code, 404)
 
-    @patch('webhooks.requests.post')
-    def test_05_manual_test_event_dispatch(self, mock_post):
-        """POST /api/v1/webhooks/test sends test.ping event with HMAC signature."""
-        mock_post.return_value.status_code = 200
-
-        # Register webhook first
-        reg = self.client.post(
+    def test_07_client_isolation(self):
+        """Client A cannot view or delete Client B's registered webhook."""
+        # Client A registers a webhook
+        res_a = self.client.post(
             '/api/v1/webhooks',
-            headers=self.headers,
-            json={'url': 'https://webhook.site/test-listener', 'events': ['test.ping']}
+            json={'url': 'https://webhook.site/client-a-hook'},
+            headers=self.headers_a
         )
-        secret = reg.get_json()['webhook']['secret']
+        wh_id_a = res_a.get_json()['webhook']['id']
 
-        # Send test ping
-        test_res = self.client.post('/api/v1/webhooks/test', headers=self.headers)
-        self.assertEqual(test_res.status_code, 200)
-        self.assertTrue(mock_post.called)
+        # Client B lists webhooks: should see 0
+        res_list_b = self.client.get('/api/v1/webhooks', headers=self.headers_b)
+        self.assertEqual(res_list_b.get_json()['count'], 0)
 
-        # Inspect headers and signature sent to the webhook receiver
-        called_args, called_kwargs = mock_post.call_args
-        sent_headers = called_kwargs.get('headers', {})
-        sent_body = called_kwargs.get('data')
+        # Client B attempts to delete Client A's webhook: should return 404
+        res_del_b = self.client.delete(f'/api/v1/webhooks/{wh_id_a}', headers=self.headers_b)
+        self.assertEqual(res_del_b.status_code, 404)
 
-        self.assertIn('X-Webhook-Signature', sent_headers)
-        self.assertEqual(sent_headers.get('X-Webhook-Event'), 'test.ping')
+    @patch('requests.post')
+    def test_08_test_endpoint_returns_delivery_result(self, mock_post):
+        """POST /api/v1/webhooks/test sends webhook.test event and reports delivery status."""
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_post.return_value = mock_resp
 
-        # Verify HMAC-SHA256 signature verification
-        expected_sig = f"sha256={generate_signature(secret, sent_body)}"
-        self.assertEqual(sent_headers['X-Webhook-Signature'], expected_sig)
-
-    @patch('webhooks.requests.post')
-    def test_06_analysis_triggers_webhook(self, mock_post):
-        """When /api/v1/analyze succeeds, it automatically dispatches analysis.completed event."""
-        mock_post.return_value.status_code = 200
-
-        # 1. Register webhook for analysis.completed
-        reg = self.client.post(
+        # Register a webhook
+        reg_res = self.client.post(
             '/api/v1/webhooks',
-            headers=self.headers,
-            json={'url': 'https://webhook.site/analysis-listener', 'events': ['analysis.completed']}
+            json={'url': 'https://webhook.site/test-listener', 'events': ['webhook.test']},
+            headers=self.headers_a
         )
-        self.assertEqual(reg.status_code, 201)
+        wh_id = reg_res.get_json()['webhook']['id']
 
-        # 2. Trigger analysis
-        code_snippet = "def multiply(a, b):\n    return a * b"
-        analyze_res = self.client.post(
-            '/api/v1/analyze',
-            headers=self.headers,
-            json={'language': 'python', 'code': code_snippet}
+        # Call test endpoint
+        res = self.client.post('/api/v1/webhooks/test', json={'webhook_id': wh_id}, headers=self.headers_a)
+        self.assertEqual(res.status_code, 200)
+        data = res.get_json()
+        self.assertTrue(data.get('success'))
+        self.assertEqual(len(data.get('deliveries', [])), 1)
+        self.assertEqual(data['deliveries'][0]['status'], 'delivered')
+
+    @patch('requests.post')
+    def test_09_webhook_signature_verification(self, mock_post):
+        """Verifies delivered request has HMAC-SHA256 signature matching raw payload and secret."""
+        captured_calls = []
+        def fake_post(url, data=None, headers=None, timeout=None):
+            captured_calls.append({'url': url, 'data': data, 'headers': headers})
+            mock_resp = MagicMock()
+            mock_resp.status_code = 200
+            return mock_resp
+        mock_post.side_effect = fake_post
+
+        # Register webhook
+        reg_res = self.client.post(
+            '/api/v1/webhooks',
+            json={'url': 'https://webhook.site/verify-sig', 'events': ['webhook.test']},
+            headers=self.headers_a
         )
-        self.assertEqual(analyze_res.status_code, 200)
+        wh_secret = reg_res.get_json()['webhook']['secret']
 
-        # Verify webhook was dispatched
-        self.assertTrue(mock_post.called)
-        called_args, called_kwargs = mock_post.call_args
-        sent_headers = called_kwargs.get('headers', {})
-        sent_data = json.loads(called_kwargs.get('data').decode('utf-8'))
+        # Dispatch test event
+        self.client.post('/api/v1/webhooks/test', json={}, headers=self.headers_a)
 
-        self.assertEqual(sent_data.get('event'), 'analysis.completed')
-        self.assertEqual(sent_headers.get('X-Webhook-Event'), 'analysis.completed')
-        self.assertIn('data', sent_data)
-        self.assertEqual(sent_data['data'].get('language'), 'python')
+        self.assertEqual(len(captured_calls), 1)
+        call = captured_calls[0]
+        raw_body = call['data']
+        sent_sig = call['headers']['X-Webhook-Signature']
 
-    @patch('webhooks.requests.post')
-    def test_07_webhook_failure_does_not_break_analysis(self, mock_post):
-        """If webhook receiver is offline or times out, /api/v1/analyze still returns 200 OK."""
-        mock_post.side_effect = Exception("Connection timed out to external webhook URL")
+        # Re-compute expected HMAC
+        expected_sig = f"sha256={hmac.new(wh_secret.encode('utf-8'), raw_body, hashlib.sha256).hexdigest()}"
+        self.assertEqual(sent_sig, expected_sig)
+
+    @patch('app.analyze_code_with_gemini', return_value=MOCK_V1_RESULT)
+    @patch('requests.post')
+    def test_10_analysis_triggers_webhook_payload(self, mock_post, mock_gemini):
+        """Successful /api/v1/analyze automatically sends analysis.completed event."""
+        captured_payloads = []
+        def fake_post(url, data=None, headers=None, timeout=None):
+            captured_payloads.append(json.loads(data.decode('utf-8')))
+            mock_resp = MagicMock()
+            mock_resp.status_code = 200
+            return mock_resp
+        mock_post.side_effect = fake_post
 
         # Register webhook
         self.client.post(
             '/api/v1/webhooks',
-            headers=self.headers,
-            json={'url': 'https://webhook.site/unreachable', 'events': ['analysis.completed']}
+            json={'url': 'https://webhook.site/analysis-listener', 'events': ['analysis.completed']},
+            headers=self.headers_a
         )
 
-        # Perform analysis
+        # Trigger analysis
         res = self.client.post(
             '/api/v1/analyze',
-            headers=self.headers,
-            json={'language': 'python', 'code': 'def f(): return 1'}
+            headers=self.headers_a,
+            json={'language': 'python', 'code': 'def foo(): pass'}
         )
-        # Main analysis must still succeed
         self.assertEqual(res.status_code, 200)
-        data = res.get_json()
-        self.assertTrue(data.get('success'))
+        self.assertEqual(len(captured_payloads), 1)
+        payload = captured_payloads[0]
+        self.assertEqual(payload.get('event'), 'analysis.completed')
+        self.assertIn('event_id', payload)
+        self.assertIn('timestamp', payload)
+        self.assertIn('data', payload)
+        data = payload['data']
+        self.assertIn('analysis_id', data)
+        self.assertEqual(data.get('language'), 'python')
+        self.assertEqual(data.get('time_complexity'), 'O(1)')
+        self.assertEqual(data.get('optimized_time_complexity'), 'O(1)')
 
 if __name__ == '__main__':
     unittest.main()

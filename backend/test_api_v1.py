@@ -1,9 +1,26 @@
 import unittest
 import json
-from app import create_app
+from unittest.mock import patch
+from app import create_app, reset_rate_limits
+
+MOCK_V1_RESULT = {
+    "summary": "Calculates sum of numbers from 0 to n.",
+    "time_complexity": {"notation": "O(n)", "reasoning": "Single loop running n+1 times."},
+    "space_complexity": {"notation": "O(1)", "reasoning": "Accumulator variable only."},
+    "inefficiencies": ["Can be computed in O(1) using Gauss formula n*(n+1)//2."],
+    "optimized_code": "def sum_to_n(n):\n    return n * (n + 1) // 2",
+    "optimized_time_complexity": {"notation": "O(1)", "reasoning": "Constant arithmetic operations."},
+    "optimized_space_complexity": {"notation": "O(1)", "reasoning": "Constant space."},
+    "optimization_explanation": ["Used closed-form arithmetic progression formula."],
+    "already_optimal": False,
+    "assumptions": ["n is a non-negative integer."],
+    "confidence": "high",
+    "disclaimer": "AI-generated complexity analysis may be an estimate."
+}
 
 class ApiV1TestCase(unittest.TestCase):
     def setUp(self):
+        reset_rate_limits()
         self.app = create_app()
         self.app.config['TESTING'] = True
         self.client = self.app.test_client()
@@ -59,7 +76,8 @@ class ApiV1TestCase(unittest.TestCase):
         self.assertFalse(data.get('success'))
         self.assertEqual(data.get('error', {}).get('code'), 'INVALID_JSON')
 
-    def test_05_v1_successful_gemini_analysis(self):
+    @patch('app.analyze_code_with_gemini', return_value=MOCK_V1_RESULT)
+    def test_05_v1_successful_gemini_analysis(self, mock_gemini):
         """POST /api/v1/analyze should return 200 with structured analysis matching schema."""
         snippet = "def sum_to_n(n):\n    total = 0\n    for i in range(n + 1):\n        total += i\n    return total"
         res = self.client.post(
@@ -86,7 +104,8 @@ class ApiV1TestCase(unittest.TestCase):
         self.assertIn('optimized_code', result)
         self.assertIn('already_optimal', result)
 
-    def test_06_website_endpoint_still_functional(self):
+    @patch('app.analyze_code_with_gemini', return_value=MOCK_V1_RESULT)
+    def test_06_website_endpoint_still_functional(self, mock_gemini):
         """Verify that existing /api/analyze endpoint continues to work identically."""
         snippet = "def is_positive(x):\n    return x > 0"
         res = self.client.post(
