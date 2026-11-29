@@ -179,18 +179,18 @@ curl -X POST https://code-optimiser-api.vercel.app/api/v1/analyze \
         "steps": [
           "Step 1: Define n as the number of elements in arr.",
           "Step 2: Outer loop index i runs from 0 to n-1 (n iterations).",
-          "Step 3: Inner loop index j runs from 0 to n-i-2, executing (n - 1 - i) comparison steps.",
-          "Step 4: Total comparisons equal Sum_{i=0}^{n-1} (n - 1 - i) = (n - 1) + (n - 2) + ... + 1 = n(n - 1)/2.",
-          "Step 5: Expanding yields n^2/2 - n/2, which asymptotically reduces to O(n^2)."
+          "Step 3: Inner loop index j runs from 0 to n-i-2, executing (n - 1 - i) steps.",
+          "Step 4: Total comparisons = Sum_{i=0}^{n-1} (n-1-i) = n*(n-1)/2.",
+          "Step 5: n*(n-1)/2 = n^2/2 - n/2, which is O(n^2). NOTE: 'Recursion tree' is NOT a valid method label — it may appear inside steps as a tool, but derivation.method must be one of: 'Master\\'s theorem', 'Substitution method', 'Summation of loop costs'."
         ],
         "conclusion": "Total time complexity is O(n^2) derived from arithmetic progression summation."
       },
       "line_analysis": [
         {"line": 1, "code": "def bubble_sort(arr):", "cost": "O(1)", "times": "1", "total": "O(1)"},
         {"line": 2, "code": "for i in range(len(arr)):", "cost": "O(1)", "times": "n", "total": "O(n)"},
-        {"line": 3, "code": "for j in range(len(arr)-i-1):", "cost": "O(1)", "times": "n(n-1)/2", "total": "O(n^2)"},
-        {"line": 4, "code": "if arr[j] > arr[j+1]:", "cost": "O(1)", "times": "n(n-1)/2", "total": "O(n^2)"},
-        {"line": 5, "code": "arr[j], arr[j+1] = arr[j+1], arr[j]", "cost": "O(1)", "times": "O(n^2)", "total": "O(n^2)"},
+        {"line": 3, "code": "for j in range(len(arr)-i-1):", "cost": "O(1)", "times": "n*(n-1)/2", "total": "O(n^2)"},
+        {"line": 4, "code": "if arr[j] > arr[j+1]:", "cost": "O(1)", "times": "n*(n-1)/2", "total": "O(n^2)"},
+        {"line": 5, "code": "arr[j], arr[j+1] = arr[j+1], arr[j]", "cost": "O(1)", "times": "~n*(n-1)/2", "total": "O(n^2)"},
         {"line": 6, "code": "return arr", "cost": "O(1)", "times": "1", "total": "O(1)"}
       ]
     },
