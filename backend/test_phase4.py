@@ -4,7 +4,7 @@ from unittest.mock import patch
 from google.genai.errors import APIError
 from app import create_app, reset_rate_limits
 from config import Config
-from gemini_service import analyze_code_with_gemini, AIAnalysisError
+from gemini_service import analyze_code_with_gemini, AIAnalysisError, ALLOWED_DERIVATION_METHODS
 
 MOCK_FULL_MATH_RESPONSE = {
     "summary": "Sorts an array using the heap sort algorithm.",
@@ -19,18 +19,20 @@ MOCK_FULL_MATH_RESPONSE = {
             "worst": "All elements require sinking to leaf nodes."
         },
         "derivation": {
+            # Uses "Summation of loop costs" (one of the three allowed methods)
             "method": "Summation of loop costs",
             "recurrence": None,
             "steps": [
-                "Step 1: Building heap takes O(n) using sum of h/2^h series.",
-                "Step 2: Each of the n extractions performs heapify of height log n.",
-                "Step 3: Total time T(n) = O(n) + sum_{i=1}^n O(log i) = O(n log n)."
+                "Step 1: Define n as number of elements. Heapify-down at height h costs O(h).",
+                "Step 2: Building the heap: Sum_{h=0}^{floor(log n)} floor(n/2^(h+1)) * O(h) = O(n).",
+                "Step 3: Extraction phase: n-1 calls to heapify, each O(log i) for i from n down to 2.",
+                "Step 4: Total = O(n) + Sum_{i=2}^{n} O(log i) = O(n) + O(n log n) = O(n log n)."
             ],
             "result": "O(n log n)"
         },
         "line_analysis": [
-            {"line": 1, "code": "void heapify(...)", "cost": "O(1)", "times": "n", "total": "O(n)"},
-            {"line": 10, "code": "for (int i = n - 1; i > 0; i--)", "cost": "O(1)", "times": "n", "total": "O(n)"}
+            {"line": 1, "code": "void heapify(...)", "cost": "O(1)", "times": "1", "total": "O(1)"},
+            {"line": 10, "code": "for (int i = n - 1; i > 0; i--)", "cost": "O(1)", "times": "n-1", "total": "O(n)"}
         ],
         "reasoning": "Heap build takes O(n), followed by n deletions each taking O(log n)."
     },
@@ -215,6 +217,32 @@ class Phase4GeminiIntegrationTestCase(unittest.TestCase):
         result = data['result']
         self.assertEqual(result['time_complexity']['notation'], 'O(n log n)')
         self.assertEqual(result['space_complexity']['notation'], 'O(1)')
+
+    @patch('gemini_service._call_gemini_api')
+    def test_11b_disallowed_method_label_retries_and_fails(self, mock_gemini_call):
+        """When Gemini returns 'Recursion tree' as derivation.method, schema validation fails and retries return 422."""
+        bad_method_schema = dict(MOCK_FULL_MATH_RESPONSE)
+        # Deep-copy the time_complexity so we don't mutate MOCK_FULL_MATH_RESPONSE
+        bad_method_schema = json.loads(json.dumps(MOCK_FULL_MATH_RESPONSE))
+        bad_method_schema['time_complexity']['derivation']['method'] = 'Recursion tree'
+        mock_gemini_call.return_value = json.dumps(bad_method_schema)
+        res = self.client.post('/api/analyze', json={'language': 'cpp', 'code': 'void sort() {}'})
+        self.assertEqual(res.status_code, 422)
+        data = res.get_json()
+        self.assertEqual(data['error']['code'], 'AI_RESPONSE_INVALID')
+        self.assertEqual(mock_gemini_call.call_count, 2)
+
+    @patch('gemini_service._call_gemini_api')
+    def test_11c_allowed_methods_accepted(self, mock_gemini_call):
+        """All three allowed derivation method labels are accepted by validate_gemini_schema."""
+        for method in ALLOWED_DERIVATION_METHODS:
+            valid_schema = json.loads(json.dumps(MOCK_FULL_MATH_RESPONSE))
+            valid_schema['time_complexity']['derivation']['method'] = method
+            mock_gemini_call.return_value = json.dumps(valid_schema)
+            mock_gemini_call.call_count = 0  # reset between iterations
+            res = self.client.post('/api/analyze', json={'language': 'python', 'code': 'x = 1'})
+            self.assertEqual(res.status_code, 200,
+                             msg=f"Method '{method}' should be accepted but got {res.status_code}")
 
     def test_12_single_real_gemini_call_heap_sort(self):
         """Single real Gemini API call analyzing Heap Sort in C++."""
