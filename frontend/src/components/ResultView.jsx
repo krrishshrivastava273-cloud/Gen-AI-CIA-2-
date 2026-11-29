@@ -234,44 +234,53 @@ function ResultView({ result, originalCode }) {
               <thead>
                 <tr>
                   <th>Dimension</th>
-                  <th>Original Metric</th>
-                  <th>Optimised Metric</th>
-                  <th>Impact</th>
+                  <th>Original</th>
+                  <th>Optimised</th>
+                  <th>Change</th>
                 </tr>
               </thead>
               <tbody>
-                <tr>
-                  <td>Best Case Time</td>
-                  <td><code>{bestTime}</code></td>
-                  <td><code>{optimized_time_complexity?.best || optimized_time_complexity?.notation || worstTime}</code></td>
-                  <td><span className="badge-tag">Lower Bound</span></td>
-                </tr>
-                <tr>
-                  <td>Average Case Time</td>
-                  <td><code>{avgTime}</code></td>
-                  <td><code>{optimized_time_complexity?.average || optimized_time_complexity?.notation || worstTime}</code></td>
-                  <td><span className="badge-tag">Expected Performance</span></td>
-                </tr>
-                <tr>
-                  <td>Worst Case Time</td>
-                  <td><strong className="text-danger">{worstTime}</strong></td>
-                  <td><strong className="text-success">{optimized_time_complexity?.worst || optimized_time_complexity?.notation || worstTime}</strong></td>
-                  <td>
-                    {worstTime !== (optimized_time_complexity?.worst || optimized_time_complexity?.notation) ? (
-                      <span className="badge-better">🚀 Improved</span>
-                    ) : (
-                      <span className="badge-same">Asymptotically Equivalent</span>
-                    )}
-                  </td>
-                </tr>
-                <tr>
-                  <td>Worst Case Space</td>
-                  <td><code>{worstSpace}</code></td>
-                  <td><code>{optimized_space_complexity?.worst || optimized_space_complexity?.notation || worstSpace}</code></td>
-                  <td>
-                    <span className="badge-tag">Auxiliary Memory</span>
-                  </td>
-                </tr>
+                {(() => {
+                  // Helper: return "A -> B" if changed, "No change" if same
+                  const changeLabel = (orig, opt) => {
+                    if (!opt || opt === orig) return <span className="badge-same">No change</span>;
+                    return <span className="badge-better">🚀 {orig} → {opt}</span>;
+                  };
+
+                  const optBest  = optimized_time_complexity?.best  || optimized_time_complexity?.notation || worstTime;
+                  const optAvg   = optimized_time_complexity?.average || optimized_time_complexity?.notation || worstTime;
+                  const optWorst = optimized_time_complexity?.worst || optimized_time_complexity?.notation || worstTime;
+                  const optSpace = optimized_space_complexity?.worst || optimized_space_complexity?.notation || worstSpace;
+
+                  return (
+                    <>
+                      <tr>
+                        <td>Best Case Time</td>
+                        <td><code>{bestTime}</code></td>
+                        <td><code>{optBest}</code></td>
+                        <td>{changeLabel(bestTime, optBest)}</td>
+                      </tr>
+                      <tr>
+                        <td>Average Case Time</td>
+                        <td><code>{avgTime}</code></td>
+                        <td><code>{optAvg}</code></td>
+                        <td>{changeLabel(avgTime, optAvg)}</td>
+                      </tr>
+                      <tr>
+                        <td>Worst Case Time</td>
+                        <td><strong className="text-danger">{worstTime}</strong></td>
+                        <td><strong className="text-success">{optWorst}</strong></td>
+                        <td>{changeLabel(worstTime, optWorst)}</td>
+                      </tr>
+                      <tr>
+                        <td>Worst Case Space</td>
+                        <td><code>{worstSpace}</code></td>
+                        <td><code>{optSpace}</code></td>
+                        <td>{changeLabel(worstSpace, optSpace)}</td>
+                      </tr>
+                    </>
+                  );
+                })()}
               </tbody>
             </table>
           </div>
