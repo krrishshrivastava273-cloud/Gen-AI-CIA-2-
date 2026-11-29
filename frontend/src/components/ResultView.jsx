@@ -3,38 +3,46 @@ import CodeComparison from './CodeComparison';
 
 /**
  * ResultView Component
- * Renders all analysis sections:
- * - Code Summary
- * - Big-O Complexity Badges (Time & Space) with Reasoning
- * - Inefficient Logic Identification
- * - Optimization Explanation
- * - Side-by-side Code Comparison
- * - AI Disclaimer
+ * Displays mathematical Big-O complexity derivations, case comparisons (Best/Average/Worst),
+ * line-by-line cost accounting, space breakdown, optimizations, and side-by-side code diff.
  */
 function ResultView({ result, originalCode }) {
   if (!result) return null;
 
   const {
     summary,
-    time_complexity,
-    space_complexity,
-    inefficiencies,
+    time_complexity = {},
+    space_complexity = {},
+    inefficiencies = [],
     optimized_code,
     optimized_time_complexity,
     optimized_space_complexity,
-    optimization_explanation,
+    optimization_explanation = [],
     already_optimal,
-    assumptions,
+    assumptions = [],
     confidence,
     disclaimer
   } = result;
+
+  // Safe extractions with fallbacks for backward compatibility
+  const worstTime = time_complexity?.worst || time_complexity?.notation || 'N/A';
+  const bestTime = time_complexity?.best || worstTime;
+  const avgTime = time_complexity?.average || worstTime;
+
+  const worstSpace = space_complexity?.worst || space_complexity?.notation || 'N/A';
+  const auxSpace = space_complexity?.auxiliary || worstSpace;
+  const inputSpace = space_complexity?.input_space || 'O(n)';
+
+  const derivation = time_complexity?.derivation || {};
+  const lineAnalysis = time_complexity?.line_analysis || [];
+  const spaceDerivation = space_complexity?.derivation || [];
 
   return (
     <div className="results-container">
       {/* 1. Summary Card */}
       <div className="card result-card">
         <div className="card-header-row">
-          <h3 className="card-title">Code Summary & Explanation</h3>
+          <h3 className="card-title">Code Summary &amp; Overview</h3>
           {confidence && (
             <span className={`confidence-badge confidence-${confidence}`}>
               Confidence: {confidence.toUpperCase()}
@@ -47,75 +55,237 @@ function ResultView({ result, originalCode }) {
           <div className="optimal-notice">
             <span className="notice-icon">✨</span>
             <div>
-              <strong>Already Optimal:</strong> This code is already using an efficient
-              algorithmic approach. No unnecessary changes were made.
+              <strong>Already Optimal:</strong> This code already executes at asymptotic theoretical limits.
+              No unnecessary algorithmic rewrites were introduced.
             </div>
           </div>
         )}
       </div>
 
-      {/* 2. Big-O Complexity Estimation Card */}
+      {/* 2. Mathematical Time Complexity Section */}
       <div className="card result-card">
-        <h3 className="card-title">Estimated Algorithmic Complexity</h3>
-        <p className="card-subtitle">
-          Evaluated theoretical Big-O bounds based on control flow and memory allocations.
-        </p>
-
-        <div className="complexity-grid">
-          {/* Time Complexity */}
-          <div className="complexity-box">
-            <div className="complexity-header">
-              <span className="complexity-label">Time Complexity</span>
-              <span className="complexity-tag badge-time">
-                {time_complexity?.notation || 'N/A'}
-              </span>
-            </div>
-            <p className="complexity-reasoning">
-              {time_complexity?.reasoning || 'No details provided.'}
+        <div className="card-header-row">
+          <div>
+            <h3 className="card-title">Mathematical Time Complexity Analysis</h3>
+            <p className="card-subtitle">
+              Rigorous Big-O case evaluation and formal algorithmic derivation.
             </p>
-            {optimized_time_complexity && (
-              <div className="complexity-comparison-inline">
-                <span>Optimised Time: </span>
-                <strong className="badge-time-better">
-                  {optimized_time_complexity.notation}
-                </strong>
-                <p className="sub-reasoning">{optimized_time_complexity.reasoning}</p>
-              </div>
-            )}
-          </div>
-
-          {/* Space Complexity */}
-          <div className="complexity-box">
-            <div className="complexity-header">
-              <span className="complexity-label">Space Complexity</span>
-              <span className="complexity-tag badge-space">
-                {space_complexity?.notation || 'N/A'}
-              </span>
-            </div>
-            <p className="complexity-reasoning">
-              {space_complexity?.reasoning || 'No details provided.'}
-            </p>
-            {optimized_space_complexity && (
-              <div className="complexity-comparison-inline">
-                <span>Optimised Space: </span>
-                <strong className="badge-space-better">
-                  {optimized_space_complexity.notation}
-                </strong>
-                <p className="sub-reasoning">{optimized_space_complexity.reasoning}</p>
-              </div>
-            )}
           </div>
         </div>
+
+        {/* Best / Average / Worst Case Table */}
+        <div className="complexity-table-wrapper">
+          <table className="complexity-cases-table">
+            <thead>
+              <tr>
+                <th>Case</th>
+                <th>Complexity</th>
+                <th>Triggering Input Condition</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span className="case-tag tag-best">Best Case (Ω / O)</span></td>
+                <td><strong className="mono-badge badge-green">{bestTime}</strong></td>
+                <td>
+                  {time_complexity?.case_explanation?.best ||
+                   'Optimal input arrangement requiring minimal operations.'}
+                </td>
+              </tr>
+              <tr>
+                <td><span className="case-tag tag-avg">Average Case (Θ / O)</span></td>
+                <td><strong className="mono-badge badge-blue">{avgTime}</strong></td>
+                <td>
+                  {time_complexity?.case_explanation?.average ||
+                   'Expected runtime across typical input distributions.'}
+                </td>
+              </tr>
+              <tr>
+                <td><span className="case-tag tag-worst">Worst Case (O)</span></td>
+                <td><strong className="mono-badge badge-red">{worstTime}</strong></td>
+                <td>
+                  {time_complexity?.case_explanation?.worst ||
+                   'Adversarial or worst-case input triggering maximum operations.'}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        {/* Mathematical Derivation Box */}
+        <div className="derivation-box">
+          <div className="derivation-header">
+            <span className="derivation-label">📐 Mathematical Derivation</span>
+            <span className="derivation-method-tag">
+              Method: {derivation?.method || "Summation of loop costs"}
+            </span>
+          </div>
+
+          {derivation?.recurrence && (
+            <div className="recurrence-box">
+              <span className="recurrence-label">Recurrence Relation:</span>
+              <code className="recurrence-code">{derivation.recurrence}</code>
+            </div>
+          )}
+
+          {derivation?.steps && derivation.steps.length > 0 && (
+            <ol className="derivation-steps-list">
+              {derivation.steps.map((step, idx) => (
+                <li key={idx} className="derivation-step-item">
+                  <span className="step-number">{idx + 1}.</span>
+                  <code className="step-text">{step}</code>
+                </li>
+              ))}
+            </ol>
+          )}
+
+          <div className="derivation-result">
+            <span>Formal Asymptotic Result:</span>
+            <strong className="result-notation">
+              {derivation?.result || worstTime}
+            </strong>
+          </div>
+        </div>
+
+        {/* Line-by-Line Complexity Accounting */}
+        {lineAnalysis.length > 0 && (
+          <div className="line-analysis-section">
+            <h4 className="sub-section-title">📊 Line-by-Line Complexity Cost</h4>
+            <div className="table-responsive">
+              <table className="line-analysis-table">
+                <thead>
+                  <tr>
+                    <th style={{ width: '80px' }}>Line #</th>
+                    <th>Code Statement</th>
+                    <th style={{ width: '100px' }}>Cost / Exec</th>
+                    <th style={{ width: '110px' }}>Times Executed</th>
+                    <th style={{ width: '100px' }}>Total Cost</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {lineAnalysis.map((row, idx) => (
+                    <tr key={idx}>
+                      <td className="line-number-cell">{row.line ?? (idx + 1)}</td>
+                      <td className="line-code-cell">
+                        <code>{row.code}</code>
+                      </td>
+                      <td className="line-metric-cell"><span className="cost-tag">{row.cost}</span></td>
+                      <td className="line-metric-cell">{row.times}</td>
+                      <td className="line-metric-cell"><strong>{row.total}</strong></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* 3. Inefficiencies & Optimisation Explanation */}
+      {/* 3. Space Complexity Section */}
+      <div className="card result-card">
+        <h3 className="card-title">Space Complexity &amp; Memory Allocation</h3>
+        <p className="card-subtitle">
+          Auxiliary memory overhead vs. input storage requirements.
+        </p>
+
+        <div className="space-metrics-grid">
+          <div className="space-metric-card">
+            <span className="metric-title">Worst-Case Space</span>
+            <strong className="metric-value badge-red">{worstSpace}</strong>
+            <span className="metric-desc">Overall memory upper bound</span>
+          </div>
+          <div className="space-metric-card">
+            <span className="metric-title">Auxiliary Space</span>
+            <strong className="metric-value badge-blue">{auxSpace}</strong>
+            <span className="metric-desc">Extra memory allocated (excluding input)</span>
+          </div>
+          <div className="space-metric-card">
+            <span className="metric-title">Input Space</span>
+            <strong className="metric-value badge-purple">{inputSpace}</strong>
+            <span className="metric-desc">Space occupied by parameters/arrays</span>
+          </div>
+        </div>
+
+        {spaceDerivation.length > 0 && (
+          <div className="space-derivation-box">
+            <h5 className="derivation-sub-heading">Memory Derivation Steps:</h5>
+            <ol className="derivation-steps-list">
+              {spaceDerivation.map((step, idx) => (
+                <li key={idx} className="derivation-step-item">
+                  <span className="step-number">{idx + 1}.</span>
+                  <code className="step-text">{step}</code>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+      </div>
+
+      {/* 4. Optimised Complexity Comparison */}
+      {(optimized_time_complexity || optimized_space_complexity) && (
+        <div className="card result-card">
+          <h3 className="card-title">Original vs. Optimised Asymptotic Comparison</h3>
+          <p className="card-subtitle">
+            Algorithmic gains achieved through data structure and control flow improvements.
+          </p>
+
+          <div className="table-responsive">
+            <table className="comparison-table">
+              <thead>
+                <tr>
+                  <th>Dimension</th>
+                  <th>Original Metric</th>
+                  <th>Optimised Metric</th>
+                  <th>Impact</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Best Case Time</td>
+                  <td><code>{bestTime}</code></td>
+                  <td><code>{optimized_time_complexity?.best || optimized_time_complexity?.notation || worstTime}</code></td>
+                  <td><span className="badge-tag">Lower Bound</span></td>
+                </tr>
+                <tr>
+                  <td>Average Case Time</td>
+                  <td><code>{avgTime}</code></td>
+                  <td><code>{optimized_time_complexity?.average || optimized_time_complexity?.notation || worstTime}</code></td>
+                  <td><span className="badge-tag">Expected Performance</span></td>
+                </tr>
+                <tr>
+                  <td>Worst Case Time</td>
+                  <td><strong className="text-danger">{worstTime}</strong></td>
+                  <td><strong className="text-success">{optimized_time_complexity?.worst || optimized_time_complexity?.notation || worstTime}</strong></td>
+                  <td>
+                    {worstTime !== (optimized_time_complexity?.worst || optimized_time_complexity?.notation) ? (
+                      <span className="badge-better">🚀 Improved</span>
+                    ) : (
+                      <span className="badge-same">Asymptotically Equivalent</span>
+                    )}
+                  </td>
+                </tr>
+                <tr>
+                  <td>Worst Case Space</td>
+                  <td><code>{worstSpace}</code></td>
+                  <td><code>{optimized_space_complexity?.worst || optimized_space_complexity?.notation || worstSpace}</code></td>
+                  <td>
+                    <span className="badge-tag">Auxiliary Memory</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* 5. Inefficiencies & Optimisation Explanation */}
       <div className="card-two-col">
         {/* Inefficient Logic */}
         <div className="card sub-card">
           <h4 className="sub-card-title text-warning">
             ⚠️ Identified Inefficiencies
           </h4>
-          {inefficiencies && inefficiencies.length > 0 ? (
+          {inefficiencies.length > 0 ? (
             <ul className="explanation-list">
               {inefficiencies.map((item, idx) => (
                 <li key={idx}>{item}</li>
@@ -131,7 +301,7 @@ function ResultView({ result, originalCode }) {
           <h4 className="sub-card-title text-success">
             💡 Optimisation Improvements
           </h4>
-          {optimization_explanation && optimization_explanation.length > 0 ? (
+          {optimization_explanation.length > 0 ? (
             <ul className="explanation-list">
               {optimization_explanation.map((item, idx) => (
                 <li key={idx}>{item}</li>
@@ -147,10 +317,10 @@ function ResultView({ result, originalCode }) {
         </div>
       </div>
 
-      {/* 4. Assumptions & Notes if any */}
-      {assumptions && assumptions.length > 0 && (
+      {/* 6. Assumptions & Context */}
+      {assumptions.length > 0 && (
         <div className="card sub-card assumptions-card">
-          <h4 className="sub-card-title">📌 Assumptions & Context</h4>
+          <h4 className="sub-card-title">📌 Assumptions &amp; Context</h4>
           <ul className="explanation-list">
             {assumptions.map((item, idx) => (
               <li key={idx}>{item}</li>
@@ -159,17 +329,17 @@ function ResultView({ result, originalCode }) {
         </div>
       )}
 
-      {/* 5. Side-by-Side Code Comparison */}
+      {/* 7. Side-by-Side Code Comparison */}
       {optimized_code && (
         <CodeComparison
           originalCode={originalCode}
           optimizedCode={optimized_code}
-          originalComplexity={time_complexity?.notation}
-          optimizedComplexity={optimized_time_complexity?.notation}
+          originalComplexity={worstTime}
+          optimizedComplexity={optimized_time_complexity?.worst || optimized_time_complexity?.notation}
         />
       )}
 
-      {/* 6. AI Disclaimer */}
+      {/* 8. AI Disclaimer */}
       <div className="disclaimer-banner">
         <span className="disclaimer-icon">ℹ️</span>
         <p className="disclaimer-text">

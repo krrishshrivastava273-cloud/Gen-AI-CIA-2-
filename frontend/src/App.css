@@ -626,3 +626,374 @@ body {
   font-size: 0.8125rem;
   color: #94a3b8;
 }
+
+/* ==========================================================================
+   Mathematical Complexity, Line Analysis & Space Breakdown (Professor Feedback)
+   ========================================================================== */
+
+.complexity-table-wrapper {
+  overflow-x: auto;
+  margin-bottom: 1.25rem;
+}
+
+.complexity-cases-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+.complexity-cases-table th,
+.complexity-cases-table td {
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--border-color);
+  text-align: left;
+}
+
+.complexity-cases-table th {
+  background-color: #f8fafc;
+  font-weight: 600;
+  color: var(--text-main);
+}
+
+.case-tag {
+  display: inline-block;
+  font-weight: 600;
+  font-size: 0.8125rem;
+  padding: 0.2rem 0.5rem;
+  border-radius: 4px;
+}
+
+.tag-best {
+  background-color: #dcfce7;
+  color: #166534;
+}
+
+.tag-avg {
+  background-color: #e0f2fe;
+  color: #0369a1;
+}
+
+.tag-worst {
+  background-color: #fee2e2;
+  color: #991b1b;
+}
+
+.mono-badge {
+  font-family: var(--font-mono);
+  font-size: 0.9375rem;
+  padding: 0.2rem 0.5rem;
+  border-radius: 4px;
+  display: inline-block;
+}
+
+.badge-green {
+  background-color: #dcfce7;
+  color: #166534;
+}
+
+.badge-blue {
+  background-color: #e0f2fe;
+  color: #0369a1;
+}
+
+.badge-red {
+  background-color: #fee2e2;
+  color: #991b1b;
+}
+
+.badge-purple {
+  background-color: #f3e8ff;
+  color: #6b21a8;
+}
+
+/* Mathematical Derivation Box */
+.derivation-box {
+  background-color: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 1.25rem;
+  margin-top: 1rem;
+}
+
+.derivation-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.875rem;
+  border-bottom: 1px solid #e2e8f0;
+  padding-bottom: 0.65rem;
+}
+
+.derivation-label {
+  font-weight: 700;
+  color: #1e293b;
+  font-size: 0.95rem;
+}
+
+.derivation-method-tag {
+  background-color: #ede9fe;
+  color: #5b21b6;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  padding: 0.25rem 0.65rem;
+  border-radius: 9999px;
+}
+
+.recurrence-box {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-left: 4px solid var(--primary);
+  padding: 0.5rem 0.85rem;
+  border-radius: 4px;
+  margin-bottom: 0.875rem;
+}
+
+.recurrence-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+.recurrence-code {
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  color: #1e1b4b;
+  font-weight: 600;
+}
+
+.derivation-steps-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1rem 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.derivation-step-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.step-number {
+  font-weight: 700;
+  color: var(--primary);
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  min-width: 20px;
+}
+
+.step-text {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  padding: 0.35rem 0.65rem;
+  border-radius: 4px;
+  color: #0f172a;
+  width: 100%;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.derivation-result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background-color: #eef2ff;
+  border: 1px solid #c7d2fe;
+  padding: 0.65rem 1rem;
+  border-radius: 6px;
+  font-size: 0.9375rem;
+  color: #312e81;
+}
+
+.result-notation {
+  font-family: var(--font-mono);
+  font-size: 1.125rem;
+  color: var(--primary);
+}
+
+/* Line-by-Line Analysis Table */
+.line-analysis-section {
+  margin-top: 1.75rem;
+  border-top: 1px solid var(--border-color);
+  padding-top: 1.25rem;
+}
+
+.sub-section-title {
+  margin: 0 0 0.875rem 0;
+  font-size: 1rem;
+  color: #1e293b;
+  font-weight: 700;
+}
+
+.table-responsive {
+  overflow-x: auto;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+}
+
+.line-analysis-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  background-color: #ffffff;
+}
+
+.line-analysis-table th {
+  background-color: #f8fafc;
+  padding: 0.65rem 0.85rem;
+  border-bottom: 1px solid var(--border-color);
+  font-weight: 600;
+  text-align: left;
+  color: #475569;
+}
+
+.line-analysis-table td {
+  padding: 0.55rem 0.85rem;
+  border-bottom: 1px solid #f1f5f9;
+  vertical-align: middle;
+}
+
+.line-number-cell {
+  font-family: var(--font-mono);
+  color: #64748b;
+  font-weight: 600;
+  text-align: center;
+}
+
+.line-code-cell code {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  background-color: #f1f5f9;
+  padding: 0.15rem 0.35rem;
+  border-radius: 4px;
+  color: #0f172a;
+  word-break: break-all;
+}
+
+.line-metric-cell {
+  font-family: var(--font-mono);
+  color: #334155;
+}
+
+.cost-tag {
+  background-color: #e2e8f0;
+  color: #1e293b;
+  padding: 0.15rem 0.4rem;
+  border-radius: 3px;
+  font-size: 0.8125rem;
+}
+
+/* Space Complexity Grid & Derivation */
+.space-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.space-metric-card {
+  background-color: #f8fafc;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.metric-title {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
+}
+
+.metric-value {
+  font-size: 1.25rem;
+  font-family: var(--font-mono);
+  margin: 0.25rem 0;
+  width: fit-content;
+}
+
+.metric-desc {
+  font-size: 0.8125rem;
+  color: #64748b;
+}
+
+.space-derivation-box {
+  background-color: #f8fafc;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 1rem 1.25rem;
+}
+
+.derivation-sub-heading {
+  margin: 0 0 0.65rem 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #334155;
+}
+
+/* Comparison Table */
+.comparison-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  background-color: #ffffff;
+}
+
+.comparison-table th,
+.comparison-table td {
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--border-color);
+  text-align: left;
+}
+
+.comparison-table th {
+  background-color: #f8fafc;
+  font-weight: 600;
+  color: #475569;
+}
+
+.badge-better {
+  background-color: #dcfce7;
+  color: #166534;
+  font-weight: 600;
+  padding: 0.2rem 0.5rem;
+  border-radius: 4px;
+  font-size: 0.8125rem;
+}
+
+.badge-same {
+  background-color: #f1f5f9;
+  color: #64748b;
+  font-size: 0.8125rem;
+  padding: 0.2rem 0.5rem;
+  border-radius: 4px;
+}
+
+.badge-tag {
+  background-color: #f1f5f9;
+  color: #475569;
+  font-size: 0.8125rem;
+  padding: 0.2rem 0.45rem;
+  border-radius: 4px;
+}
+
+.text-danger {
+  color: #b91c1c;
+}
+
+.text-success {
+  color: #15803d;
+}
