@@ -201,6 +201,9 @@
                   "    var json = pm.response.json();",
                   "    pm.expect(json.success).to.be.true;",
                   "    pm.expect(json).to.have.property('analysis_id');",
+                  "    pm.expect(json.result.time_complexity).to.have.property('derivation');",
+                  "    pm.expect(json.result.time_complexity).to.have.property('worst');",
+                  "    pm.expect(json.result.space_complexity).to.have.property('auxiliary');",
                   "});"
                 ],
                 "type": "text/javascript"

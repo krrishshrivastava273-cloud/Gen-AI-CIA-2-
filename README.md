@@ -21,7 +21,10 @@ In addition to the React web interface, the system provides:
 ## 2. Key Features
 
 - **Multi-Language Support:** Python, JavaScript, Java, C++, and C.
-- **Complexity Breakdown:** Worst-case Big-O notation (`O(1)`, `O(n)`, `O(n log n)`, `O(n^2)`, etc.) with step-by-step mathematical reasoning.
+- **Mathematical Complexity Derivations:** Formal derivations using Master's theorem ($T(n) = aT(n/b) + f(n)$), Summation of loop costs ($\sum$), or Recursion trees/Substitution instead of informal paragraphs.
+- **Asymptotic Cases Breakdown:** Explicit Best-case, Average-case, and Worst-case time complexity with input condition explanations.
+- **Line-by-Line Complexity Accounting:** Line-by-line cost table mapping each code line to its per-execution cost, execution frequency, and total asymptotic contribution.
+- **Space Complexity Breakdown:** Total space categorized into Worst-case, Auxiliary space (stack/in-place), and Input space.
 - **Bottleneck Detection:** Identifies quadratic iterations, unnecessary memory buffers, and early-exit opportunities.
 - **Already-Optimal Recognition:** Detects when code is already optimal and avoids hallucinating changes.
 - **Structured Error Handling:** Consistent JSON error contracts across all status codes (400, 401, 403, 404, 405, 413, 422, 429, 500, 502).
@@ -139,3 +142,14 @@ curl -X POST https://code-optimiser-api.vercel.app/api/v1/analyze \
 3. Set Environment Variable:
    - `VITE_API_BASE_URL`: `https://code-optimiser-api.vercel.app`
 4. Deploy.
+
+---
+
+## 7. Faculty Feedback Incorporated
+
+| Date | Faculty Feedback Item | Technical Implementation | Files Modified |
+|---|---|---|---|
+| **29 Nov 2026** | **1. Replace story-style explanation with mathematical derivation** | Upgraded Gemini system prompt, JSON schema, and validation. Enforced methods: Master's theorem (for divide-and-conquer recurrences), Summation of loop costs (for iterative code), and Recursion tree / Substitution (e.g. Heap Sort $O(n \log n)$ tree heights $\sum h/2^h$). Output contains recurrence relation, numbered derivation steps in monospace, and conclusion. | `backend/gemini_service.py`<br>`frontend/src/components/ResultView.jsx`<br>`frontend/src/App.css` |
+| **29 Nov 2026** | **2. Line-by-line complexity analysis** | Prompted Gemini and validated output for line-level accounting table. Captures submitted code line numbers, code snippet, unit cost per execution ($O(1)$), execution count ($times$, e.g. $n$), and total asymptotic cost ($O(n)$). Rendered in a clean horizontal-scroll table in the UI. | `backend/gemini_service.py`<br>`frontend/src/components/ResultView.jsx`<br>`frontend/src/App.css` |
+| **29 Nov 2026** | **3. Best / Average / Worst cases & Auxiliary space** | Added structured fields `time_complexity.best`, `time_complexity.average`, `time_complexity.worst` with `case_explanation` detailing exact input scenarios. Added space complexity metrics distinguishing total `worst`, `auxiliary` (in-place memory/call stack), and `input_space`. Preserved backward-compatible `notation` fields for existing API clients and webhooks. | `backend/gemini_service.py`<br>`frontend/src/components/ResultView.jsx`<br>`backend/test_phase4.py`<br>`docs/API_DOCUMENTATION.md` |
+

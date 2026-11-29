@@ -165,11 +165,48 @@ curl -X POST https://code-optimiser-api.vercel.app/api/v1/analyze \
     "summary": "Sorts a list in ascending order using the bubble sort algorithm.",
     "time_complexity": {
       "notation": "O(n^2)",
-      "reasoning": "Nested loops each run up to n times, yielding quadratic comparisons."
+      "best": "O(n^2)",
+      "average": "O(n^2)",
+      "worst": "O(n^2)",
+      "case_explanation": {
+        "best": "Already sorted list still executes all nested comparison iterations without early termination.",
+        "average": "Randomly ordered list requires quadratic comparisons on average.",
+        "worst": "Reverse sorted list executes the maximum number of comparisons and swaps."
+      },
+      "derivation": {
+        "method": "Summation of loop costs",
+        "recurrence_relation": "T(n) = Sum_{i=0}^{n-1} Sum_{j=0}^{n-i-2} c",
+        "steps": [
+          "Step 1: Define n as the number of elements in arr.",
+          "Step 2: Outer loop index i runs from 0 to n-1 (n iterations).",
+          "Step 3: Inner loop index j runs from 0 to n-i-2, executing (n - 1 - i) comparison steps.",
+          "Step 4: Total comparisons equal Sum_{i=0}^{n-1} (n - 1 - i) = (n - 1) + (n - 2) + ... + 1 = n(n - 1)/2.",
+          "Step 5: Expanding yields n^2/2 - n/2, which asymptotically reduces to O(n^2)."
+        ],
+        "conclusion": "Total time complexity is O(n^2) derived from arithmetic progression summation."
+      },
+      "line_analysis": [
+        {"line": 1, "code": "def bubble_sort(arr):", "cost": "O(1)", "times": "1", "total": "O(1)"},
+        {"line": 2, "code": "for i in range(len(arr)):", "cost": "O(1)", "times": "n", "total": "O(n)"},
+        {"line": 3, "code": "for j in range(len(arr)-i-1):", "cost": "O(1)", "times": "n(n-1)/2", "total": "O(n^2)"},
+        {"line": 4, "code": "if arr[j] > arr[j+1]:", "cost": "O(1)", "times": "n(n-1)/2", "total": "O(n^2)"},
+        {"line": 5, "code": "arr[j], arr[j+1] = arr[j+1], arr[j]", "cost": "O(1)", "times": "O(n^2)", "total": "O(n^2)"},
+        {"line": 6, "code": "return arr", "cost": "O(1)", "times": "1", "total": "O(1)"}
+      ]
     },
     "space_complexity": {
       "notation": "O(1)",
-      "reasoning": "Sorting is in-place with constant auxiliary variables."
+      "worst": "O(1)",
+      "auxiliary": "O(1)",
+      "input_space": "O(n)",
+      "derivation": {
+        "steps": [
+          "Input list occupies O(n) space in memory.",
+          "In-place swaps only require temporary index variables i, j.",
+          "No dynamic memory allocation or recursive call stack is incurred."
+        ],
+        "conclusion": "Auxiliary space is strictly O(1) in-place."
+      }
     },
     "inefficiencies": [
       "Inner loop continues even if no swaps occurred, doing unnecessary work."
@@ -177,10 +214,15 @@ curl -X POST https://code-optimiser-api.vercel.app/api/v1/analyze \
     "optimized_code": "def bubble_sort(arr):\n    n = len(arr)\n    for i in range(n):\n        swapped = False\n        for j in range(n - i - 1):\n            if arr[j] > arr[j + 1]:\n                arr[j], arr[j + 1] = arr[j + 1], arr[j]\n                swapped = True\n        if not swapped:\n            break\n    return arr",
     "optimized_time_complexity": {
       "notation": "O(n)",
+      "best": "O(n)",
+      "average": "O(n^2)",
+      "worst": "O(n^2)",
       "reasoning": "Early exit flag reduces best-case execution time to O(n)."
     },
     "optimized_space_complexity": {
       "notation": "O(1)",
+      "worst": "O(1)",
+      "auxiliary": "O(1)",
       "reasoning": "Maintains constant in-place auxiliary space."
     },
     "optimization_explanation": [
