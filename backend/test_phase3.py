@@ -165,7 +165,8 @@ class Phase3BackendTestCase(unittest.TestCase):
         data = response.get_json()
         self.assertEqual(data.get('error', {}).get('code'), 'INVALID_JSON')
 
-    def test_16_rate_limit_exceeded(self):
+    @patch('app.analyze_code_with_gemini', return_value=MOCK_RESULT)
+    def test_16_rate_limit_exceeded(self, mock_gemini):
         """Rate limiter returns 429 when threshold exceeded."""
         client_ip = '198.51.100.5'
         headers = {'X-Forwarded-For': client_ip}
