@@ -42,6 +42,9 @@ class Phase3BackendTestCase(unittest.TestCase):
         self.assertEqual(data.get('status'), 'ok')
         self.assertEqual(data.get('service'), 'code-optimiser-backend')
         self.assertEqual(data.get('version'), '1.0.0')
+        self.assertIn('ai_providers', data)
+        self.assertIn('gemini', data['ai_providers'])
+        self.assertIn('groq', data['ai_providers'])
 
     def test_03_docs_endpoint(self):
         """GET /api/docs should return 200 with list of endpoints."""

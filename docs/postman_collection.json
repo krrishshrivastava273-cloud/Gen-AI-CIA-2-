@@ -84,6 +84,12 @@
                   "pm.test('Status is ok', function () {",
                   "    var json = pm.response.json();",
                   "    pm.expect(json.status).to.eql('ok');",
+                  "});",
+                  "pm.test('Reports AI providers status', function () {",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json).to.have.property('ai_providers');",
+                  "    pm.expect(json.ai_providers).to.have.property('gemini');",
+                  "    pm.expect(json.ai_providers).to.have.property('groq');",
                   "});"
                 ],
                 "type": "text/javascript"
@@ -201,6 +207,8 @@
                   "    var json = pm.response.json();",
                   "    pm.expect(json.success).to.be.true;",
                   "    pm.expect(json).to.have.property('analysis_id');",
+                  "    pm.expect(json).to.have.property('provider');",
+                  "    pm.expect(json).to.have.property('fallback_used');",
                   "    pm.expect(json.result.time_complexity).to.have.property('derivation');",
                   "    pm.expect(json.result.time_complexity).to.have.property('worst');",
                   "    pm.expect(json.result.space_complexity).to.have.property('auxiliary');",

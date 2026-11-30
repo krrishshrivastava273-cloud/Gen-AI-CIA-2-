@@ -21,6 +21,7 @@ In addition to the React web interface, the system provides:
 ## 2. Key Features
 
 - **Multi-Language Support:** Python, JavaScript, Java, C++, and C.
+- **Dual-Provider Automatic Fallback (Gemini + GroqCloud):** Uses Google Gemini (`gemini-3.5-flash-lite`) as the primary analysis engine. If Gemini encounters rate limits (429), server errors (500, 502, 503, 504), network timeouts, or invalid output, the system automatically falls back to GroqCloud (`llama-3.3-70b-versatile`) with shared validation and zero user disruption.
 - **Mathematical Complexity Derivations:** Formal derivations using Master's theorem ($T(n) = aT(n/b) + f(n)$), Summation of loop costs ($\sum$), or Recursion trees/Substitution instead of informal paragraphs.
 - **Asymptotic Cases Breakdown:** Explicit Best-case, Average-case, and Worst-case time complexity with input condition explanations.
 - **Line-by-Line Complexity Accounting:** Line-by-line cost table mapping each code line to its per-execution cost, execution frequency, and total asymptotic contribution.
@@ -38,9 +39,14 @@ In addition to the React web interface, the system provides:
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `GEMINI_API_KEY` | **Yes** | `""` | Google Gemini API Key from Google AI Studio |
+| `GEMINI_API_KEY` | **Yes** | `""` | Google Gemini API Key from Google AI Studio (Primary Provider) |
 | `GEMINI_MODEL` | No | `gemini-3.5-flash-lite` | Gemini model identifier |
 | `GEMINI_TIMEOUT` | No | `25` | Maximum seconds to wait for Gemini API |
+| `GROQ_API_KEY` | No (Recommended)| `""` | GroqCloud API Key from console.groq.com (Fallback Provider) |
+| `GROQ_MODEL` | No | `llama-3.3-70b-versatile` | GroqCloud model identifier |
+| `GROQ_BASE_URL` | No | `https://api.groq.com/openai/v1` | GroqCloud OpenAI-compatible base URL |
+| `GROQ_TIMEOUT` | No | `20` | Maximum seconds to wait for GroqCloud API |
+| `AI_FALLBACK_ENABLED` | No | `True` | Enable/disable automatic provider fallback |
 | `API_KEYS` | **Yes** | `client_demo:key_demo_secret123` | Comma-separated `client_name:key` pairs for `/api/v1/*` |
 | `ALLOWED_ORIGIN` | No | `http://localhost:5173,http://localhost:5174` | Allowed CORS origins (or `*` for public access) |
 | `MAX_CODE_CHARS` | No | `8000` | Max character length allowed for submitted code |
@@ -131,6 +137,9 @@ curl -X POST https://code-optimiser-api.vercel.app/api/v1/analyze \
 4. Configure Environment Variables in the Vercel Dashboard:
    - `GEMINI_API_KEY`
    - `GEMINI_MODEL`: `gemini-3.5-flash-lite`
+   - `GROQ_API_KEY`: GroqCloud API key (optional, enables automatic fallback)
+   - `GROQ_MODEL`: `llama-3.3-70b-versatile`
+   - `AI_FALLBACK_ENABLED`: `True`
    - `API_KEYS`: `client_demo:YOUR_SECRET_KEY`
    - `ALLOWED_ORIGIN`: `*` (or your frontend Vercel domain)
    - `FLASK_DEBUG`: `False`
@@ -149,6 +158,7 @@ curl -X POST https://code-optimiser-api.vercel.app/api/v1/analyze \
 
 | Date | Faculty Feedback Item | Technical Implementation | Files Modified |
 |---|---|---|---|
+| **1 Dec 2026** | **Use Groq as fallback when Gemini returns an error** | Implemented automatic AI provider fallback: Google Gemini acts as primary; if Gemini returns non-200 (429, 500, 502, 503, 504), network timeout, or invalid output, the system seamlessly routes the identical prompt and schema to GroqCloud (`llama-3.3-70b-versatile`). Added `provider`, `fallback_used`, and `fallback_reason` metadata to responses and webhooks, and added UI provider badge. | `backend/gemini_service.py`<br>`backend/config.py`<br>`backend/app.py`<br>`backend/test_fallback.py`<br>`frontend/src/components/ResultView.jsx`<br>`frontend/src/App.css`<br>`docs/API_DOCUMENTATION.md` |
 | **29 Nov 2026** | **1. Replace story-style explanation with mathematical derivation** | Upgraded Gemini system prompt, JSON schema, and validation. Enforced methods: Master's theorem (for divide-and-conquer recurrences), Summation of loop costs (for iterative code), and Recursion tree / Substitution (e.g. Heap Sort $O(n \log n)$ tree heights $\sum h/2^h$). Output contains recurrence relation, numbered derivation steps in monospace, and conclusion. | `backend/gemini_service.py`<br>`frontend/src/components/ResultView.jsx`<br>`frontend/src/App.css` |
 | **29 Nov 2026** | **2. Line-by-line complexity analysis** | Prompted Gemini and validated output for line-level accounting table. Captures submitted code line numbers, code snippet, unit cost per execution ($O(1)$), execution count ($times$, e.g. $n$), and total asymptotic cost ($O(n)$). Rendered in a clean horizontal-scroll table in the UI. | `backend/gemini_service.py`<br>`frontend/src/components/ResultView.jsx`<br>`frontend/src/App.css` |
 | **29 Nov 2026** | **3. Best / Average / Worst cases & Auxiliary space** | Added structured fields `time_complexity.best`, `time_complexity.average`, `time_complexity.worst` with `case_explanation` detailing exact input scenarios. Added space complexity metrics distinguishing total `worst`, `auxiliary` (in-place memory/call stack), and `input_space`. Preserved backward-compatible `notation` fields for existing API clients and webhooks. | `backend/gemini_service.py`<br>`frontend/src/components/ResultView.jsx`<br>`backend/test_phase4.py`<br>`docs/API_DOCUMENTATION.md` |

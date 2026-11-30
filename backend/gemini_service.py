@@ -1,6 +1,7 @@
 import json
 import re
 import logging
+import requests
 from google import genai
 from google.genai import types
 from google.genai.errors import APIError
@@ -346,17 +347,64 @@ def _call_gemini_api(client, model_name: str, system_instruction: str, user_prom
         raise ValueError("Gemini returned an empty response.")
     return response.text
 
-def analyze_code_with_gemini(language: str, code: str) -> dict:
+def _call_groq_api(base_url: str, api_key: str, model_name: str, timeout: int, system_instruction: str, user_prompt: str) -> str:
     """
-    Calls the Gemini API to analyze source code for complexity and optimizations.
-    Retries once if schema validation fails.
-    Maps quota/network errors to clean AIAnalysisError exceptions.
+    Executes call to GroqCloud OpenAI-compatible chat completions endpoint.
+    Endpoint: {base_url}/chat/completions with temperature 0.2 and json_object response format.
+    Never logs prompts, payloads, or secrets.
+    """
+    url = f"{base_url.rstrip('/')}/chat/completions"
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json"
+    }
+    payload = {
+        "model": model_name,
+        "messages": [
+            {"role": "system", "content": system_instruction},
+            {"role": "user", "content": user_prompt}
+        ],
+        "temperature": 0.2,
+        "response_format": {"type": "json_object"}
+    }
+
+    try:
+        resp = requests.post(url, headers=headers, json=payload, timeout=timeout)
+    except requests.exceptions.Timeout:
+        raise AIAnalysisError("AI_UNAVAILABLE", "Connection to GroqCloud API timed out.", 502)
+    except requests.exceptions.RequestException:
+        raise AIAnalysisError("AI_UNAVAILABLE", "Network error contacting GroqCloud API.", 502)
+
+    status = resp.status_code
+    if status == 200:
+        try:
+            data = resp.json()
+            choices = data.get("choices")
+            if not choices or not isinstance(choices, list) or len(choices) == 0:
+                raise ValueError("Groq returned empty choices list.")
+            content = choices[0].get("message", {}).get("content", "")
+            if not content:
+                raise ValueError("Groq returned empty message content.")
+            return content
+        except Exception:
+            raise AIAnalysisError("AI_RESPONSE_INVALID", "Failed to parse Groq response structure.", 422)
+
+    # Handle provider HTTP error status codes safely without leaking raw bodies
+    if status == 429:
+        raise AIAnalysisError("AI_RATE_LIMITED", "Groq API rate limit reached. Please try again shortly.", 429)
+    if status in (500, 502, 503, 504):
+        raise AIAnalysisError("AI_UNAVAILABLE", f"Groq AI service unavailable (HTTP {status}).", 502)
+
+    raise AIAnalysisError("AI_UNAVAILABLE", f"Groq API returned error HTTP {status}.", 502)
+
+def _execute_gemini_analysis(system_instruction: str, user_prompt: str) -> dict:
+    """
+    Executes primary analysis using Google Gemini API.
+    Retries once on JSON parse or schema validation failure.
+    Raises AIAnalysisError with appropriate code and safe classification on failure.
     """
     client = get_gemini_client()
     model_name = Config.GEMINI_MODEL
-    system_instruction = _build_system_instruction()
-    user_prompt = _build_user_prompt(language, code)
-
     max_attempts = 2
     last_parse_err = None
 
@@ -367,43 +415,194 @@ def analyze_code_with_gemini(language: str, code: str) -> dict:
             result_json = json.loads(clean_text)
 
             if validate_gemini_schema(result_json):
-                return normalize_gemini_response(result_json)
+                return result_json
             else:
-                last_parse_err = "Response JSON failed schema validation (missing required fields, invalid Big-O notation, or malformed mathematical derivation)."
-                logger.warning(f"Schema validation attempt {attempt} failed: {last_parse_err}")
+                last_parse_err = "Response JSON failed schema validation."
+                logger.warning(f"Gemini schema validation attempt {attempt} failed: {last_parse_err}")
 
         except json.JSONDecodeError as jde:
             last_parse_err = f"Failed to parse AI output as JSON: {jde}"
-            logger.warning(f"JSON decode attempt {attempt} failed: {last_parse_err}")
+            logger.warning(f"Gemini JSON decode attempt {attempt} failed: {last_parse_err}")
 
         except APIError as api_err:
-            status = getattr(api_err, 'code', 502)
+            try:
+                status = int(getattr(api_err, 'code', 502) or 502)
+            except Exception:
+                status = 502
             if status == 429:
-                raise AIAnalysisError(
+                err = AIAnalysisError(
                     "AI_RATE_LIMITED",
                     "Gemini API rate limit reached. Please wait a moment before trying again.",
                     429
                 )
-            raise AIAnalysisError(
+                err.fallback_reason = "gemini_http_429"
+                raise err
+            err = AIAnalysisError(
                 "AI_UNAVAILABLE",
-                f"Gemini AI service unavailable (error code {status}). Please try again later.",
+                f"Gemini AI service unavailable (error code {status}).",
                 502
             )
+            err.fallback_reason = f"gemini_http_{status}"
+            raise err
 
         except Exception as exc:
-            # Network/timeout errors
             exc_str = str(exc).lower()
-            if "timeout" in exc_str or "timed out" in exc_str or "connection" in exc_str:
-                raise AIAnalysisError(
-                    "AI_UNAVAILABLE",
-                    "Network or timeout error while contacting Gemini API.",
-                    502
-                )
+            if "timeout" in exc_str or "timed out" in exc_str:
+                err = AIAnalysisError("AI_UNAVAILABLE", "Gemini API connection timed out.", 502)
+                err.fallback_reason = "gemini_timeout"
+                raise err
+            if "connection" in exc_str or "network" in exc_str:
+                err = AIAnalysisError("AI_UNAVAILABLE", "Network error contacting Gemini API.", 502)
+                err.fallback_reason = "gemini_network_error"
+                raise err
             raise exc
 
-    # If retry failed as well:
-    raise AIAnalysisError(
+    # If retries exhausted for invalid JSON/schema:
+    err = AIAnalysisError(
         "AI_RESPONSE_INVALID",
-        f"AI response could not be validated after retry: {last_parse_err}",
+        "Gemini response could not be validated after retry.",
         422
     )
+    err.fallback_reason = "gemini_invalid_json"
+    raise err
+
+def _execute_groq_analysis(system_instruction: str, user_prompt: str) -> dict:
+    """
+    Executes fallback analysis using GroqCloud OpenAI-compatible endpoint.
+    Uses the exact same system instruction, user prompt, and validation schema.
+    Retries once on JSON parse or schema validation failure.
+    """
+    api_key = Config.GROQ_API_KEY.strip() if Config.GROQ_API_KEY else ''
+    if not api_key or api_key == 'your_groq_api_key_here':
+        raise AIAnalysisError("CONFIG_ERROR", "Groq API key is not configured.", 500)
+
+    model_name = Config.GROQ_MODEL
+    base_url = Config.GROQ_BASE_URL
+    timeout = Config.GROQ_TIMEOUT
+
+    max_attempts = 2
+    last_parse_err = None
+
+    for attempt in range(1, max_attempts + 1):
+        try:
+            raw_text = _call_groq_api(base_url, api_key, model_name, timeout, system_instruction, user_prompt)
+            clean_text = clean_json_response(raw_text)
+            result_json = json.loads(clean_text)
+
+            if validate_gemini_schema(result_json):
+                return result_json
+            else:
+                last_parse_err = "Groq response JSON failed schema validation."
+                logger.warning(f"Groq schema validation attempt {attempt} failed: {last_parse_err}")
+
+        except json.JSONDecodeError as jde:
+            last_parse_err = f"Failed to parse Groq AI output as JSON: {jde}"
+            logger.warning(f"Groq JSON decode attempt {attempt} failed: {last_parse_err}")
+
+    raise AIAnalysisError(
+        "AI_RESPONSE_INVALID",
+        "Groq response could not be validated after retry.",
+        422
+    )
+
+def analyze_code_with_fallback(language: str, code: str) -> dict:
+    """
+    Orchestrates code analysis with automatic provider fallback:
+    1. Tries Google Gemini as the PRIMARY provider.
+    2. If Gemini succeeds, returns result with provider='gemini' and fallback_used=False.
+    3. If Gemini fails due to provider errors (429, 5xx, timeout, network, invalid JSON)
+       and Groq is configured and enabled, automatically calls GroqCloud as FALLBACK.
+    4. If Groq succeeds, returns result with provider='groq', fallback_used=True, and fallback_reason.
+    5. If both providers fail, returns a safe structured AIAnalysisError.
+    """
+    system_instruction = _build_system_instruction()
+    user_prompt = _build_user_prompt(language, code)
+
+    gemini_error = None
+    fallback_reason = "gemini_error"
+
+    # Step 1: Attempt Primary Provider (Gemini)
+    try:
+        logger.info(f"Attempting code analysis using PRIMARY provider: Gemini ({Config.GEMINI_MODEL})")
+        gemini_result = _execute_gemini_analysis(system_instruction, user_prompt)
+        normalized = normalize_gemini_response(gemini_result)
+        normalized['provider'] = 'gemini'
+        normalized['fallback_used'] = False
+        logger.info("AI analysis completed successfully via Gemini.")
+        return normalized
+
+    except AIAnalysisError as aie:
+        gemini_error = aie
+        raw_reason = getattr(aie, 'fallback_reason', None)
+        if raw_reason and isinstance(raw_reason, str) and raw_reason.startswith("gemini_"):
+            fallback_reason = raw_reason
+        else:
+            try:
+                code_num = int(getattr(aie, 'status_code', 502) or 502)
+            except Exception:
+                code_num = 502
+            fallback_reason = f"gemini_http_{code_num}"
+    except ValueError as ve:
+        # Configuration error (e.g. missing Gemini key)
+        gemini_error = ve
+        fallback_reason = "gemini_config_error"
+    except Exception as exc:
+        gemini_error = exc
+        fallback_reason = "gemini_network_error"
+
+    # Step 2: Check if fallback is eligible and enabled
+    can_fallback = Config.AI_FALLBACK_ENABLED and Config.has_groq()
+    if not can_fallback:
+        logger.warning(
+            f"Gemini failed ({fallback_reason}), but fallback to Groq is unavailable "
+            f"(enabled={Config.AI_FALLBACK_ENABLED}, groq_configured={Config.has_groq()})."
+        )
+        if isinstance(gemini_error, AIAnalysisError):
+            raise gemini_error
+        if isinstance(gemini_error, ValueError):
+            raise gemini_error
+        raise AIAnalysisError("AI_UNAVAILABLE", "Gemini AI service unavailable.", 502)
+
+    # Step 3: Attempt Fallback Provider (GroqCloud)
+    logger.info(
+        f"Primary provider Gemini failed with reason '{fallback_reason}'. "
+        f"Triggering AUTOMATIC FALLBACK to GroqCloud ({Config.GROQ_MODEL})..."
+    )
+
+    try:
+        groq_result = _execute_groq_analysis(system_instruction, user_prompt)
+        normalized = normalize_gemini_response(groq_result)
+        normalized['provider'] = 'groq'
+        normalized['fallback_used'] = True
+        normalized['fallback_reason'] = fallback_reason
+        logger.info("AI analysis completed successfully via FALLBACK provider: Groq.")
+        return normalized
+
+    except AIAnalysisError as groq_aie:
+        logger.error(f"Fallback provider GroqCloud also failed (code: {groq_aie.code}).")
+        # If both providers experienced rate limits, propagate 429
+        if "429" in fallback_reason and groq_aie.code == "AI_RATE_LIMITED":
+            raise AIAnalysisError(
+                "AI_RATE_LIMITED",
+                "Both Gemini and Groq AI services are currently rate-limited. Please wait a moment before trying again.",
+                429
+            )
+        raise AIAnalysisError(
+            "AI_UNAVAILABLE",
+            "AI analysis service is temporarily unavailable across all providers (Gemini and Groq). Please try again later.",
+            502
+        )
+    except Exception as groq_exc:
+        logger.error(f"Fallback provider GroqCloud encountered error: {type(groq_exc).__name__}.")
+        raise AIAnalysisError(
+            "AI_UNAVAILABLE",
+            "AI analysis service is temporarily unavailable across all providers. Please try again later.",
+            502
+        )
+
+def analyze_code_with_gemini(language: str, code: str) -> dict:
+    """
+    Standard entrypoint for code analysis.
+    Uses Gemini as primary and GroqCloud as automatic fallback.
+    """
+    return analyze_code_with_fallback(language, code)

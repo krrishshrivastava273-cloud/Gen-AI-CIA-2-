@@ -21,6 +21,14 @@ class Config:
     # --- Gemini AI ---
     GEMINI_API_KEY = os.getenv('GEMINI_API_KEY', '')
     GEMINI_MODEL   = os.getenv('GEMINI_MODEL',   'gemini-3.5-flash-lite')
+    GEMINI_TIMEOUT = int(os.getenv('GEMINI_TIMEOUT', 25))
+
+    # --- GroqCloud AI (Fallback Provider) ---
+    GROQ_API_KEY        = os.getenv('GROQ_API_KEY', '')
+    GROQ_MODEL          = os.getenv('GROQ_MODEL', 'qwen/qwen3.8-27b')
+    GROQ_BASE_URL       = os.getenv('GROQ_BASE_URL', 'https://api.groq.com/openai/v1')
+    GROQ_TIMEOUT        = int(os.getenv('GROQ_TIMEOUT', 20))
+    AI_FALLBACK_ENABLED = os.getenv('AI_FALLBACK_ENABLED', 'True').lower() in ('true', '1', 't')
 
     # --- CORS ---
     # "*" means allow all origins; comma-separated for specific list
@@ -42,8 +50,17 @@ class Config:
     RATE_LIMIT_REQUESTS = int(os.getenv('RATE_LIMIT_REQUESTS', 30))
     RATE_LIMIT_WINDOW   = int(os.getenv('RATE_LIMIT_WINDOW',   60))   # seconds
 
-    # --- Gemini request timeout (seconds) so Vercel doesn't hang ---
-    GEMINI_TIMEOUT = int(os.getenv('GEMINI_TIMEOUT', 25))
+    @classmethod
+    def has_gemini(cls) -> bool:
+        """Returns True if a non-placeholder Gemini API key is configured."""
+        val = cls.GEMINI_API_KEY.strip() if cls.GEMINI_API_KEY else ''
+        return bool(val and val != 'your_gemini_api_key_here')
+
+    @classmethod
+    def has_groq(cls) -> bool:
+        """Returns True if a non-placeholder Groq API key is configured."""
+        val = cls.GROQ_API_KEY.strip() if cls.GROQ_API_KEY else ''
+        return bool(val and val != 'your_groq_api_key_here')
 
     @classmethod
     def get_allowed_origins(cls):

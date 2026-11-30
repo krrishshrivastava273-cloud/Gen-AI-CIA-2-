@@ -103,6 +103,7 @@ curl -X GET https://code-optimiser-api.vercel.app/
 ---
 
 ### 5.2 Health Check: `GET /api/health`
+Verifies backend server availability and reports the operational readiness of primary and fallback AI providers as booleans.
 ```bash
 curl -X GET https://code-optimiser-api.vercel.app/api/health
 ```
@@ -111,7 +112,11 @@ curl -X GET https://code-optimiser-api.vercel.app/api/health
 {
   "service": "code-optimiser-backend",
   "status": "ok",
-  "version": "1.0.0"
+  "version": "1.0.0",
+  "ai_providers": {
+    "gemini": true,
+    "groq": true
+  }
 }
 ```
 
@@ -126,7 +131,7 @@ curl -X GET https://code-optimiser-api.vercel.app/api/docs
 ---
 
 ### 5.4 Website Analysis: `POST /api/analyze`
-Used by the browser UI. Does not require an API key; protected by CORS restrictions.
+Used by the browser UI. Does not require an API key; protected by CORS restrictions. Automatically uses GroqCloud if Gemini is unavailable or rate-limited.
 
 **Request:**
 ```bash
@@ -141,7 +146,7 @@ curl -X POST https://code-optimiser-api.vercel.app/api/analyze \
 ---
 
 ### 5.5 Versioned Analysis: `POST /api/v1/analyze`
-Authenticated endpoint for external callers. Automatically dispatches an `analysis.completed` event to all registered webhooks for the calling client upon completion.
+Authenticated endpoint for external callers. Automatically dispatches an `analysis.completed` event to all registered webhooks for the calling client upon completion. Includes AI provider attribution (`gemini` or `groq`) and fallback status.
 
 **Request:**
 ```bash
@@ -154,12 +159,14 @@ curl -X POST https://code-optimiser-api.vercel.app/api/v1/analyze \
   }'
 ```
 
-**Response (200 OK):**
+**Response (200 OK - Gemini Primary):**
 ```json
 {
   "success": true,
   "analysis_id": "a1b2c3d4",
   "language": "python",
+  "provider": "gemini",
+  "fallback_used": false,
   "disclaimer": "AI-generated complexity analysis may be an estimate and should be verified, especially for complex or non-trivial code.",
   "result": {
     "summary": "Sorts a list in ascending order using the bubble sort algorithm.",
@@ -233,6 +240,26 @@ curl -X POST https://code-optimiser-api.vercel.app/api/v1/analyze \
       "Input elements support standard comparison operator (>)."
     ],
     "confidence": "high"
+  }
+}
+```
+
+**Response (200 OK - GroqCloud Fallback Activated):**
+Returned automatically when Gemini returns a 429, 5xx, or network error.
+```json
+{
+  "success": true,
+  "analysis_id": "b2c3d4e5",
+  "language": "python",
+  "provider": "groq",
+  "fallback_used": true,
+  "fallback_reason": "gemini_http_503",
+  "disclaimer": "AI-generated complexity analysis may be an estimate and should be verified, especially for complex or non-trivial code.",
+  "result": {
+    "summary": "Sorts a list in ascending order using the bubble sort algorithm.",
+    "provider": "groq",
+    "fallback_used": true,
+    "fallback_reason": "gemini_http_503"
   }
 }
 ```
@@ -325,7 +352,9 @@ User-Agent: CodeOptimiser-Webhook/1.0
     "analysis_id": "a1b2c3d4",
     "language": "python",
     "time_complexity": "O(n^2)",
-    "optimized_time_complexity": "O(n)"
+    "optimized_time_complexity": "O(n)",
+    "provider": "gemini",
+    "fallback_used": false
   }
 }
 ```

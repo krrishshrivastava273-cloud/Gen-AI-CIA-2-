@@ -70,9 +70,15 @@ MOCK_FULL_MATH_RESPONSE = {
 class Phase4GeminiIntegrationTestCase(unittest.TestCase):
     def setUp(self):
         reset_rate_limits()
+        # Test Gemini provider in isolation (fallback disabled) to test Gemini-specific error codes
+        self.fallback_patch = patch.object(Config, 'AI_FALLBACK_ENABLED', False)
+        self.fallback_patch.start()
         self.app = create_app()
         self.app.config['TESTING'] = True
         self.client = self.app.test_client()
+
+    def tearDown(self):
+        self.fallback_patch.stop()
 
     def test_01_health_check(self):
         """GET /api/health returns HTTP 200."""

@@ -21,8 +21,13 @@ function ResultView({ result, originalCode }) {
     already_optimal,
     assumptions = [],
     confidence,
-    disclaimer
+    disclaimer,
+    provider = 'gemini',
+    fallback_used = false,
+    fallback_reason
   } = result;
+
+  const isGroqFallback = provider === 'groq' || fallback_used;
 
   // Safe extractions with fallbacks for backward compatibility
   const worstTime = time_complexity?.worst || time_complexity?.notation || 'N/A';
@@ -43,11 +48,28 @@ function ResultView({ result, originalCode }) {
       <div className="card result-card">
         <div className="card-header-row">
           <h3 className="card-title">Code Summary &amp; Overview</h3>
-          {confidence && (
-            <span className={`confidence-badge confidence-${confidence}`}>
-              Confidence: {confidence.toUpperCase()}
-            </span>
-          )}
+          <div className="header-badges-group">
+            {isGroqFallback ? (
+              <span
+                className="provider-badge provider-groq"
+                title={fallback_reason ? `Gemini failed (${fallback_reason}). Recovered via GroqCloud.` : "Analysed using GroqCloud fallback."}
+              >
+                ⚡ Analysed by Groq (fallback)
+              </span>
+            ) : (
+              <span
+                className="provider-badge provider-gemini"
+                title="Analysed using primary provider Google Gemini"
+              >
+                ✨ Analysed by Gemini
+              </span>
+            )}
+            {confidence && (
+              <span className={`confidence-badge confidence-${confidence}`}>
+                Confidence: {confidence.toUpperCase()}
+              </span>
+            )}
+          </div>
         </div>
         <p className="summary-text">{summary}</p>
 

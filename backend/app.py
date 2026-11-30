@@ -75,9 +75,13 @@ def handle_code_analysis(data, endpoint_label="website"):
     code = data['code']
     analysis_id = str(uuid.uuid4())[:8]
 
-    # 2. Gemini Analysis
+    # 2. AI Analysis (Gemini Primary with GroqCloud Fallback)
     try:
         result = analyze_code_with_gemini(language, code)
+
+        provider = result.get("provider", "gemini")
+        fallback_used = result.get("fallback_used", False)
+        fallback_reason = result.get("fallback_reason")
 
         # 3. Webhook notification on successful v1-api analysis
         if endpoint_label == "v1-api":
@@ -89,19 +93,27 @@ def handle_code_analysis(data, endpoint_label="website"):
                     "analysis_id": analysis_id,
                     "language": language,
                     "time_complexity": tc_not,
-                    "optimized_time_complexity": opt_tc_not
+                    "optimized_time_complexity": opt_tc_not,
+                    "provider": provider,
+                    "fallback_used": fallback_used
                 }
                 dispatch_webhook_event("analysis.completed", webhook_data, client_name=client_name)
             except Exception as wh_err:
                 logger.warning(f"Webhook dispatch non-fatal error: {wh_err}")
 
-        return jsonify({
+        resp_payload = {
             "success": True,
             "analysis_id": analysis_id,
             "language": language,
+            "provider": provider,
+            "fallback_used": fallback_used,
             "result": result,
             "disclaimer": result.get("disclaimer", "")
-        }), 200
+        }
+        if fallback_used and fallback_reason:
+            resp_payload["fallback_reason"] = fallback_reason
+
+        return jsonify(resp_payload), 200
 
     except AIAnalysisError as aie:
         return jsonify({
@@ -291,7 +303,11 @@ def create_app():
         return jsonify({
             "status": "ok",
             "service": "code-optimiser-backend",
-            "version": "1.0.0"
+            "version": "1.0.0",
+            "ai_providers": {
+                "gemini": Config.has_gemini(),
+                "groq": Config.has_groq()
+            }
         }), 200
 
     # -------------------------------------------------------------------------

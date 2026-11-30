@@ -75,7 +75,11 @@ export async function analyzeCode(language, code) {
       throw new Error('Backend response did not contain a valid result.');
     }
 
-    return data.result;
+    const res = data.result;
+    if (data.provider && !res.provider) res.provider = data.provider;
+    if (data.fallback_used !== undefined && res.fallback_used === undefined) res.fallback_used = data.fallback_used;
+    if (data.fallback_reason && !res.fallback_reason) res.fallback_reason = data.fallback_reason;
+    return res;
   } catch (err) {
     if (err.name === 'AbortError') {
       throw new Error(
