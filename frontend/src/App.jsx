@@ -3,6 +3,7 @@ import CodeInput from './components/CodeInput';
 import ResultView from './components/ResultView';
 import ErrorBanner from './components/ErrorBanner';
 import { analyzeCode } from './api';
+import { detectLanguageMismatch } from './utils/languageDetector';
 import './App.css';
 
 function App() {
@@ -20,6 +21,12 @@ function App() {
 
     if (code.length > 8000) {
       setError('Code exceeds the maximum limit of 8,000 characters. Please shorten it.');
+      return;
+    }
+
+    const mismatch = detectLanguageMismatch(language, code);
+    if (mismatch.isMismatch) {
+      setError(`Language mismatch: The selected language is ${mismatch.selectedLanguageLabel}, but the code appears to be ${mismatch.detectedLanguageLabel}. Please select ${mismatch.detectedLanguageLabel} before analysing.`);
       return;
     }
 

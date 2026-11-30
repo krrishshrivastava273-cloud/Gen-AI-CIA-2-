@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useMemo } from 'react';
+import { detectLanguageMismatch } from '../utils/languageDetector';
 
 // Pre-defined beginner-friendly code examples to demo in faculty review
 export const CODE_EXAMPLES = {
@@ -86,6 +87,11 @@ function CodeInput({
   const charCount = code.length;
   const isOverLimit = charCount > MAX_CHAR_LIMIT;
 
+  // Lightweight client-side detection to catch obvious mismatches without API calls
+  const mismatch = useMemo(() => {
+    return detectLanguageMismatch(language, code);
+  }, [language, code]);
+
   const handleExampleChange = (e) => {
     const selectedKey = e.target.value;
     if (selectedKey && CODE_EXAMPLES[selectedKey]) {
@@ -140,6 +146,34 @@ function CodeInput({
         </div>
       </div>
 
+      {mismatch.isMismatch && (
+        <div className="language-mismatch-banner" role="alert">
+          <div className="mismatch-icon-col">
+            <span className="mismatch-icon">⚠️</span>
+          </div>
+          <div className="mismatch-content">
+            <div className="mismatch-title">Language Mismatch Detected</div>
+            <div className="mismatch-desc">
+              Selected dropdown is <strong>{mismatch.selectedLanguageLabel}</strong>, but the pasted code strongly appears to be <strong>{mismatch.detectedLanguageLabel}</strong>.
+            </div>
+            <div className="mismatch-suggestion">
+              Suggestion: Change the dropdown to <strong>{mismatch.detectedLanguageLabel}</strong> or paste matching <strong>{mismatch.selectedLanguageLabel}</strong> code.
+            </div>
+          </div>
+          <div className="mismatch-action">
+            <button
+              type="button"
+              className="btn btn-switch-lang"
+              onClick={() => setLanguage(mismatch.detectedLanguage)}
+              title={`Switch language dropdown to ${mismatch.detectedLanguageLabel}`}
+              disabled={loading}
+            >
+              Switch to {mismatch.detectedLanguageLabel}
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="editor-wrapper">
         <textarea
           className={`code-textarea ${isOverLimit ? 'textarea-error' : ''}`}
@@ -176,7 +210,12 @@ function CodeInput({
             type="button"
             className="btn btn-primary"
             onClick={onAnalyze}
-            disabled={loading || !code.trim() || isOverLimit}
+            disabled={loading || !code.trim() || isOverLimit || mismatch.isMismatch}
+            title={
+              mismatch.isMismatch
+                ? `Please resolve the language mismatch (code matches ${mismatch.detectedLanguageLabel}) before analysing.`
+                : undefined
+            }
           >
             {loading ? (
               <span className="spinner-text">
