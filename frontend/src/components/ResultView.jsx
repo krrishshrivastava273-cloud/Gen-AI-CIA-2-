@@ -49,19 +49,12 @@ function ResultView({ result, originalCode }) {
         <div className="card-header-row">
           <h3 className="card-title">Code Summary &amp; Overview</h3>
           <div className="header-badges-group">
-            {isGroqFallback ? (
+            {isGroqFallback && (
               <span
                 className="provider-badge provider-groq"
                 title={fallback_reason ? `Gemini failed (${fallback_reason}). Recovered via GroqCloud.` : "Analysed using GroqCloud fallback."}
               >
                 ⚡ Analysed by Groq (fallback)
-              </span>
-            ) : (
-              <span
-                className="provider-badge provider-gemini"
-                title="Analysed using primary provider Google Gemini"
-              >
-                ✨ Analysed by Gemini
               </span>
             )}
             {confidence && (
